@@ -6,7 +6,7 @@ function registerSocketHandlers(io, gameState, readPlayerIdsFromGSheet) {
   // Register the per-client connection lifecycle and initial readiness event.
   io.on('connection', (socket) => {
     console.info(`[Game ${gameState.gameID}] [Socket.IO] Client connected: ${socket.id}`);
-    socket.emit('server:ready', { connected: true });
+    socket.emit('server:ready', { connected: true, gameID: gameState.gameID });
 
     let joinedPlayerId = null;
     let joinedPlayerToken = null;
@@ -80,14 +80,14 @@ function registerSocketHandlers(io, gameState, readPlayerIdsFromGSheet) {
         .map((player) => player.playerId);
 
       try {
+        gameState.startNewGame(refreshedPlayerIds);
+        const state = gameState.getDashboardState();
         for (const playerId of joinedPlayerIds) {
           const room = `player:${playerId}`;
-          io.to(room).emit('game:reset');
+          io.to(room).emit('game:reset', { gameID: state.gameID });
           await io.in(room).socketsLeave(room);
         }
 
-        gameState.startNewGame(refreshedPlayerIds);
-        const state = gameState.getDashboardState();
         io.to('dashboard:admins').emit('dashboard:state', state);
         console.info(`[Google Sheets] Sync successful for game ${state.gameID}: loaded ${state.players.length} player IDs.`);
         console.info(`[Game ${state.gameID}] New game started with ${state.players.length} player IDs.`);
@@ -150,6 +150,7 @@ function registerSocketHandlers(io, gameState, readPlayerIdsFromGSheet) {
         }
         acknowledge({
           ok: true,
+          gameID: gameState.gameID,
           playerId: claim.playerId,
           playerToken: claim.playerToken,
         });

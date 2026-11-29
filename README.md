@@ -248,6 +248,13 @@ marks the player connected. If the player disconnects, their Player ID remains
 claimed and the dashboard reports them as disconnected; another player
 cannot take that ID.
 
+The client also stores the current Game ID in browser `localStorage`. On each
+server connection, the server sends its current Game ID before the client
+attempts to restore the player's claim. If the ID differs from the saved one,
+the client clears its saved Player ID/token and calls SugarCube's restart API,
+which returns the story to its start and reruns `StoryInit`. Starting a new
+game sends the new Game ID to connected players and triggers the same restart.
+
 The token is kept for the current browser tab session. This reconnect strategy
 and all game status are currently in-memory/session state, not durable
 identity or persistent storage. Restarting the server clears all claims and

@@ -57,12 +57,21 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
 
   registerSocketHandlers(io, gameState);
   onConnection(socket);
+  assert.deepEqual(socket.emitted[0], {
+    event: 'server:ready',
+    payload: { connected: true, gameID: 'ABC123' },
+  });
 
   let response;
   await socket.handlers.get('game:join')({ playerId: 'FISH1' }, (result) => {
     response = result;
   });
-  assert.deepEqual(response, { ok: true, playerId: 'FISH1', playerToken: 'player-1' });
+  assert.deepEqual(response, {
+    ok: true,
+    gameID: 'ABC123',
+    playerId: 'FISH1',
+    playerToken: 'player-1',
+  });
   assert.equal(socket.rooms.has('player:FISH1'), true);
   assert.deepEqual(emittedByServer.at(-1), {
     room: 'dashboard:admins',
@@ -239,7 +248,7 @@ test('authenticated new-game resets claims and notifies players', async () => {
     on: (_event, handler) => { onConnection = handler; },
     to: (room) => ({
       emit: (event, payload) => {
-        if (room.startsWith('player:')) roomNotifications.push({ room, event });
+        if (room.startsWith('player:')) roomNotifications.push({ room, event, payload });
         else broadcasts.push({ room, event, payload });
       },
     }),
@@ -271,7 +280,11 @@ test('authenticated new-game resets claims and notifies players', async () => {
   assert.equal(response.state.players[0].connectionStatus, 'not joined');
   assert.equal(response.state.players.length, 11);
   assert.equal(response.state.players[0].playerId, 'NEW1');
-  assert.deepEqual(roomNotifications, [{ room: 'player:FISH1', event: 'game:reset' }]);
+  assert.deepEqual(roomNotifications, [{
+    room: 'player:FISH1',
+    event: 'game:reset',
+    payload: { gameID: response.state.gameID },
+  }]);
   assert.equal(broadcasts.at(-1).room, 'dashboard:admins');
   assert.equal(broadcasts.at(-1).event, 'dashboard:state');
 });

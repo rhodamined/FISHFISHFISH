@@ -18,9 +18,24 @@
 
   const socket = window.io();
   const playerIdInput = () => document.querySelector('#game-join-form [name="playerId"]');
+  const gameIdStorageKey = 'fishfishfish.gameID';
   let joinedPlayerId = sessionStorage.getItem('fishfishfish.playerId')
     || sessionStorage.getItem('fishfishfish.gameCode');
   let playerToken = sessionStorage.getItem('fishfishfish.playerToken');
+
+  const clearPlayerIdentity = () => {
+    sessionStorage.removeItem('fishfishfish.gameCode');
+    sessionStorage.removeItem('fishfishfish.playerId');
+    sessionStorage.removeItem('fishfishfish.playerToken');
+    joinedPlayerId = null;
+    playerToken = null;
+  };
+
+  const restartForGame = (gameID) => {
+    localStorage.setItem(gameIdStorageKey, gameID);
+    clearPlayerIdentity();
+    window.SugarCube.Engine.restart();
+  };
 
   // Ask the server to validate a code and join its matching player room.
   const joinGame = (playerId) => {
@@ -38,12 +53,9 @@
 
       if (!response?.ok) {
         if (response?.error === 'invalid_player_token') {
-          sessionStorage.removeItem('fishfishfish.gameCode');
-          sessionStorage.removeItem('fishfishfish.playerId');
-          sessionStorage.removeItem('fishfishfish.playerToken');
-          joinedPlayerId = null;
-          playerToken = null;
+          clearPlayerIdentity();
           setJoinStatus('The game has restarted. Please sign in with a Player ID again.');
+          window.SugarCube.Engine.restart();
           return;
         }
         if (response?.error === 'player_id_taken') {
@@ -63,6 +75,9 @@
 
       joinedPlayerId = response.playerId;
       playerToken = response.playerToken;
+      if (typeof response.gameID === 'string') {
+        localStorage.setItem(gameIdStorageKey, response.gameID);
+      }
       window.SugarCube.State.variables.name = playerId;
       sessionStorage.setItem('fishfishfish.playerId', joinedPlayerId);
       sessionStorage.removeItem('fishfishfish.gameCode');
@@ -75,30 +90,38 @@
   // Show the pending state while Socket.IO establishes or restores a connection.
   socket.on('connect', () => {
     setConnectionStatus('Connected to game server.');
-    if (joinedPlayerId) joinGame(joinedPlayerId);
   });
   // Mark the client ready only after the server's initial handshake event arrives.
-  socket.on('server:ready', () => setConnectionStatus('Connected to game server.'));
+  socket.on('server:ready', (payload) => {
+    if (typeof payload?.gameID !== 'string') {
+      setConnectionStatus('Unable to verify the current game.');
+      return;
+    }
+
+    const previousGameID = localStorage.getItem(gameIdStorageKey);
+    if (previousGameID && previousGameID !== payload.gameID) {
+      restartForGame(payload.gameID);
+      return;
+    }
+
+    localStorage.setItem(gameIdStorageKey, payload.gameID);
+    setConnectionStatus('Connected to game server.');
+    if (joinedPlayerId) joinGame(joinedPlayerId);
+  });
   // Reflect connection loss; Socket.IO will continue attempting reconnection.
   socket.on('disconnect', () => setConnectionStatus('Disconnected from game server.'));
   // Surface connection failures in the story instead of leaving the status stale.
   socket.on('connect_error', () => setConnectionStatus('Unable to connect to game server.'));
 
   // Clear a player's saved identity and return them to the join form after a new game starts.
-  socket.on('game:reset', () => {
-    sessionStorage.removeItem('fishfishfish.gameCode');
-    sessionStorage.removeItem('fishfishfish.playerId');
-    sessionStorage.removeItem('fishfishfish.playerToken');
-    joinedPlayerId = null;
-    playerToken = null;
-
-    const input = playerIdInput();
-    if (input) {
-      input.value = '';
-      input.focus();
+  socket.on('game:reset', (payload) => {
+    if (typeof payload?.gameID !== 'string') {
+      setJoinStatus('A new game has started. Please reload to continue.');
+      return;
     }
-    setJoinStatus('A new game has started. Please sign in with a player ID.');
+
     socket.emit('game:reset:ack');
+    restartForGame(payload.gameID);
   });
 
   // Delegate submit handling so the form continues to work after SugarCube redraws passages.
@@ -119,10 +142,6 @@
 
     joinGame(playerId);
   });
-
-  if (joinedPlayerId && socket.connected) {
-    joinGame(joinedPlayerId);
-  }
 
   window.FishGame = Object.freeze({ socket });
 })();
