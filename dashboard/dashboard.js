@@ -56,6 +56,7 @@
       if (timeoutError || !response?.ok) {
         authenticated = false;
         dashboardPassword = '';
+        loginForm.hidden = false;
         newGameButton.disabled = true;
         gameIdInfo.hidden = true;
         authStatus.textContent = timeoutError
@@ -67,8 +68,8 @@
       authenticated = true;
       dashboardPassword = password;
       passwordInput.value = '';
+      loginForm.hidden = true;
       gameIdInfo.hidden = false;
-      authStatus.textContent = 'Signed in.';
       newGameButton.disabled = false;
       socket.emit('dashboard:subscribe');
     });
@@ -108,7 +109,10 @@
   // Reauthenticate after automatic Socket.IO reconnection before subscribing again.
   socket.on('connect', () => {
     if (dashboardPassword) authenticate(dashboardPassword);
-    else authStatus.textContent = 'Enter the dashboard password to view player IDs.';
+    else {
+      loginForm.hidden = false;
+      authStatus.textContent = 'Enter the dashboard password to view player IDs.';
+    }
   });
 
   // Update every card when the server sends an initial snapshot or a join/reset update.
