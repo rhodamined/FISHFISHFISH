@@ -1,6 +1,14 @@
 const DASHBOARD_PASSWORD = process.env.DASHBOARD_PASSWORD || 'jasper';
+const { STATUS_DISPLAY_MODES } = require('./dashboard_config_store');
 
-function registerSocketHandlers(io, gameState, readPlayerIdsFromGSheet, saveGameState) {
+function registerSocketHandlers(
+  io,
+  gameState,
+  readPlayerIdsFromGSheet,
+  saveGameState,
+  dashboardConfig = { version: 1, statusDisplayMode: 'full' },
+  saveDashboardConfig,
+) {
   let gameResetInProgress = false;
 
   // Register the per-client connection lifecycle and initial readiness event.
@@ -43,7 +51,44 @@ function registerSocketHandlers(io, gameState, readPlayerIdsFromGSheet, saveGame
       }
 
       socket.emit('dashboard:state', gameState.getDashboardState());
+      socket.emit('dashboard:status-style', {
+        mode: dashboardConfig.statusDisplayMode,
+      });
       if (typeof acknowledge === 'function') acknowledge({ ok: true });
+    });
+
+    socket.on('dashboard:status-style:set', async (payload, acknowledge) => {
+      if (typeof acknowledge !== 'function') return;
+      if (!socket.data.dashboardAuthenticated) {
+        acknowledge({ ok: false, error: 'unauthorized' });
+        return;
+      }
+      if (!STATUS_DISPLAY_MODES.has(payload?.mode)) {
+        acknowledge({ ok: false, error: 'invalid_status_display_mode' });
+        return;
+      }
+      if (typeof saveDashboardConfig !== 'function') {
+        acknowledge({ ok: false, error: 'config_save_unavailable' });
+        return;
+      }
+
+      const updatedConfig = {
+        version: 1,
+        statusDisplayMode: payload.mode,
+      };
+      try {
+        await saveDashboardConfig(updatedConfig);
+      } catch (error) {
+        console.error(`[Game ${gameState.gameID}] Unable to save dashboard status display preference.`, error);
+        acknowledge({ ok: false, error: 'config_save_failed' });
+        return;
+      }
+
+      dashboardConfig.statusDisplayMode = updatedConfig.statusDisplayMode;
+      io.to('dashboard:admins').emit('dashboard:status-style', {
+        mode: dashboardConfig.statusDisplayMode,
+      });
+      acknowledge({ ok: true, mode: dashboardConfig.statusDisplayMode });
     });
 
     // Start a fresh game after dashboard authentication, clearing all claims.

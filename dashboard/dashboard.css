@@ -39,9 +39,21 @@ body {
 }
 
 #dashboard-login-form label,
+#status-display-control,
+#status-display-status,
 #dashboard-auth-status {
   color: #dedede;
   font-size: 0.9rem;
+}
+
+#status-display-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+#status-display-control[hidden] {
+  display: none;
 }
 
 .socket-status {
@@ -79,7 +91,8 @@ body {
 }
 
 .dashboard-controls input,
-.dashboard-controls button {
+.dashboard-controls button,
+.dashboard-controls select {
   min-height: 2.5rem;
   padding: 0.5rem 0.75rem;
   border: 1px solid #555;
@@ -108,11 +121,15 @@ body {
   gap: clamp(0.65rem, 1.5vw, 1.25rem);
 }
 
+.player-slot {
+  min-width: 0;
+}
+
 .game-card {
   display: flex;
   min-height: clamp(150px, 20vw, 250px);
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: center;
   padding: clamp(0.85rem, 2vw, 1.5rem);
   border: 1px solid #3a3a3a;
   border-radius: 0;
@@ -121,14 +138,8 @@ body {
   transition: background-color 160ms ease, border-color 160ms ease;
 }
 
-.game-card.is-joined {
-  border-color: #81583f;
-  background: #211b18;
-}
-
 .player-instruction {
   display: flex;
-  min-height: 10rem;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -163,7 +174,17 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-top: auto;
+  min-height: 2rem;
+  padding: 0.25rem 0.15rem;
+}
+
+.game-statuses[data-display-mode="dots"] .game-status {
+  gap: 0;
+  font-size: 0;
+}
+
+.game-statuses[data-display-mode="hidden"] {
+  visibility: hidden;
 }
 
 .game-status::before {

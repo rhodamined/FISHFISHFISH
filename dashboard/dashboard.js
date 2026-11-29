@@ -7,6 +7,20 @@
   const newGameButton = document.querySelector('#new-game-button');
   const gameIdInfo = document.querySelector('#game-id-info');
   const gameIdDisplay = document.querySelector('#game-id');
+  const statusDisplayControl = document.querySelector('#status-display-control');
+  const statusDisplayMode = document.querySelector('#status-display-mode');
+  const statusDisplayStatus = document.querySelector('#status-display-status');
+  const statusDisplayModes = new Set(['full', 'dots', 'hidden']);
+  let currentStatusDisplayMode = 'full';
+
+  const applyStatusDisplayMode = (mode) => {
+    if (!statusDisplayModes.has(mode)) return;
+    currentStatusDisplayMode = mode;
+    statusDisplayMode.value = mode;
+    grid.querySelectorAll('.game-statuses').forEach((statuses) => {
+      statuses.dataset.displayMode = mode;
+    });
+  };
 
   // Render the current game ID and player availability as dashboard cards.
   const renderGames = (state) => {
@@ -15,8 +29,11 @@
     grid.replaceChildren();
 
     state.players.forEach((player, index) => {
+      const playerSlot = document.createElement('div');
+      playerSlot.className = 'player-slot';
+
       const card = document.createElement('article');
-      card.className = `game-card${player.status === 'joined' ? ' is-joined' : ''}`;
+      card.className = 'game-card';
 
       const instruction = document.createElement('div');
       instruction.className = 'player-instruction';
@@ -50,9 +67,11 @@
       statuses.className = 'game-statuses';
       statuses.append(playerStatus, connectionStatus);
 
-      card.append(instruction, statuses);
-      grid.append(card);
+      card.append(instruction);
+      playerSlot.append(card, statuses);
+      grid.append(playerSlot);
     });
+    applyStatusDisplayMode(currentStatusDisplayMode);
   };
 
   if (typeof window.io !== 'function') {
@@ -76,6 +95,8 @@
         loginForm.hidden = false;
         newGameButton.disabled = true;
         gameIdInfo.hidden = true;
+        statusDisplayControl.hidden = true;
+        statusDisplayMode.disabled = true;
         authStatus.textContent = timeoutError
           ? 'The server did not respond. Please try again.'
           : 'Incorrect password.';
@@ -87,6 +108,8 @@
       passwordInput.value = '';
       loginForm.hidden = true;
       gameIdInfo.hidden = false;
+      statusDisplayControl.hidden = false;
+      statusDisplayMode.disabled = false;
       newGameButton.disabled = false;
       socket.emit('dashboard:subscribe');
     });
@@ -101,6 +124,29 @@
     }
 
     authenticate(passwordInput.value);
+  });
+
+  statusDisplayMode.addEventListener('change', () => {
+    const previousMode = statusDisplayMode.dataset.savedMode || 'full';
+    const requestedMode = statusDisplayMode.value;
+    statusDisplayMode.disabled = true;
+    socket.timeout(5000).emit(
+      'dashboard:status-style:set',
+      { mode: requestedMode },
+      (timeoutError, response) => {
+        if (timeoutError || !response?.ok) {
+          statusDisplayMode.value = previousMode;
+          statusDisplayStatus.textContent = 'Could not save status display preference.';
+          statusDisplayMode.disabled = !authenticated;
+          return;
+        }
+
+        statusDisplayStatus.textContent = '';
+        statusDisplayMode.dataset.savedMode = response.mode;
+        statusDisplayMode.disabled = !authenticated;
+        applyStatusDisplayMode(response.mode);
+      },
+    );
   });
 
   // Start a new game only after the dashboard operator confirms the reset.
@@ -136,12 +182,20 @@
 
   // Update every card when the server sends an initial snapshot or a join/reset update.
   socket.on('dashboard:state', renderGames);
+  socket.on('dashboard:status-style', (payload) => {
+    if (!statusDisplayModes.has(payload?.mode)) return;
+    statusDisplayMode.dataset.savedMode = payload.mode;
+    statusDisplayStatus.textContent = '';
+    applyStatusDisplayMode(payload.mode);
+  });
   socket.on('disconnect', () => {
     socketStatus.textContent = 'RECONNECTING TO SERVER';
     socketStatus.className = 'socket-status is-connecting';
     authenticated = false;
     newGameButton.disabled = true;
     gameIdInfo.hidden = true;
+    statusDisplayControl.hidden = true;
+    statusDisplayMode.disabled = true;
     authStatus.textContent = 'Disconnected - reconnecting...';
   });
   socket.on('connect_error', () => {

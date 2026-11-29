@@ -21,6 +21,15 @@
           <span id="dashboard-auth-status" role="status"></span>
         </form>
         <span id="game-id-info" hidden>Game ID: <span id="game-id"></span></span>
+        <label id="status-display-control" for="status-display-mode" hidden>
+          Status indicators
+          <select id="status-display-mode" disabled>
+            <option value="full">Text and dots</option>
+            <option value="dots">Dots only</option>
+            <option value="hidden">Hidden</option>
+          </select>
+        </label>
+        <span id="status-display-status" role="status" aria-live="polite"></span>
         <button id="new-game-button" type="button" disabled>New game</button>
       </header>
       <section id="game-grid" class="game-grid" aria-label="Player IDs and status"></section>

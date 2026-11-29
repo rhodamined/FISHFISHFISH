@@ -2,8 +2,22 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const registerSocketHandlers = require('./socket_handlers');
 
-const registerHandlers = (io, gameState, readPlayerIds, saveState = async () => {}) => (
-  registerSocketHandlers(io, gameState, readPlayerIds, saveState)
+const registerHandlers = (
+  io,
+  gameState,
+  readPlayerIds,
+  saveState = async () => {},
+  dashboardConfig = { version: 1, statusDisplayMode: 'full' },
+  saveDashboardConfig = async () => {},
+) => (
+  registerSocketHandlers(
+    io,
+    gameState,
+    readPlayerIds,
+    saveState,
+    dashboardConfig,
+    saveDashboardConfig,
+  )
 );
 
 class TestSocket {
@@ -182,7 +196,88 @@ test('sends a dashboard snapshot to dashboard subscribers', async () => {
   await socket.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
   socket.handlers.get('dashboard:subscribe')();
 
-  assert.deepEqual(socket.emitted.at(-1), { event: 'dashboard:state', payload: state });
+  assert.deepEqual(socket.emitted.slice(-2), [
+    { event: 'dashboard:state', payload: state },
+    { event: 'dashboard:status-style', payload: { mode: 'full' } },
+  ]);
+});
+
+test('loads and persists the authenticated dashboard status display preference', async () => {
+  let onConnection;
+  const broadcasts = [];
+  const io = {
+    on: (_event, handler) => { onConnection = handler; },
+    to: (room) => ({
+      emit: (event, payload) => broadcasts.push({ room, event, payload }),
+    }),
+  };
+  const dashboardConfig = { version: 1, statusDisplayMode: 'dots' };
+  const savedConfigs = [];
+  const gameState = {
+    gameID: 'ABC123',
+    getDashboardState: () => ({ gameID: 'ABC123', players: [] }),
+    findPlayerId: () => null,
+    claimPlayerId: () => ({ ok: false, error: 'invalid_player_id' }),
+  };
+  const socket = new TestSocket();
+  registerHandlers(io, gameState, undefined, undefined, dashboardConfig, async (config) => {
+    savedConfigs.push(config);
+  });
+  onConnection(socket);
+  await socket.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
+
+  socket.handlers.get('dashboard:subscribe')();
+  assert.deepEqual(socket.emitted.at(-1), {
+    event: 'dashboard:status-style',
+    payload: { mode: 'dots' },
+  });
+
+  let response;
+  await socket.handlers.get('dashboard:status-style:set')({ mode: 'hidden' }, (result) => {
+    response = result;
+  });
+
+  assert.deepEqual(response, { ok: true, mode: 'hidden' });
+  assert.deepEqual(savedConfigs, [{ version: 1, statusDisplayMode: 'hidden' }]);
+  assert.equal(dashboardConfig.statusDisplayMode, 'hidden');
+  assert.deepEqual(broadcasts.at(-1), {
+    room: 'dashboard:admins',
+    event: 'dashboard:status-style',
+    payload: { mode: 'hidden' },
+  });
+});
+
+test('rejects unauthorized dashboard preference changes and preserves config on save failure', async () => {
+  let onConnection;
+  const io = {
+    on: (_event, handler) => { onConnection = handler; },
+    to: () => ({ emit: () => {} }),
+  };
+  const dashboardConfig = { version: 1, statusDisplayMode: 'full' };
+  const gameState = {
+    gameID: 'ABC123',
+    getDashboardState: () => ({ gameID: 'ABC123', players: [] }),
+    findPlayerId: () => null,
+    claimPlayerId: () => ({ ok: false, error: 'invalid_player_id' }),
+  };
+  const socket = new TestSocket();
+  registerHandlers(io, gameState, undefined, undefined, dashboardConfig, async () => {
+    throw new Error('disk unavailable');
+  });
+  onConnection(socket);
+
+  let response;
+  await socket.handlers.get('dashboard:status-style:set')({ mode: 'hidden' }, (result) => {
+    response = result;
+  });
+  assert.deepEqual(response, { ok: false, error: 'unauthorized' });
+
+  await socket.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
+  await socket.handlers.get('dashboard:status-style:set')({ mode: 'hidden' }, (result) => {
+    response = result;
+  });
+  assert.deepEqual(response, { ok: false, error: 'config_save_failed' });
+  assert.equal(dashboardConfig.statusDisplayMode, 'full');
 });
 
 test('updates authenticated dashboard room on join and disconnect', async () => {

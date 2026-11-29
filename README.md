@@ -64,6 +64,11 @@ CSS hex lengths (3, 4, 6, or 8 digits) are accepted. A blank color leaves the
 Player ID in the default text color. Invalid colors cause the server to report
 an error rather than apply an unexpected style.
 
+The dashboard's status indicators can be shown with text and dots, as dots
+only, or hidden. The selection is saved in `server/data/config.json`, created
+with the default `full` mode when the server first starts. It is shared by
+dashboard sessions and restored on subsequent server starts.
+
 ## Build and run
 
 Build the Tweego story, then start the server:
