@@ -91,6 +91,26 @@ function registerSocketHandlers(
       acknowledge({ ok: true, mode: dashboardConfig.statusDisplayMode });
     });
 
+    socket.on('player:name:update', (payload, acknowledge) => {
+      if (typeof acknowledge !== 'function') acknowledge = () => {};
+      if (!joinedPlayerId || !joinedPlayerToken) {
+        acknowledge({ ok: false, error: 'not_joined' });
+        return;
+      }
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)
+        || typeof payload.name !== 'string' || payload.name.length > 80) {
+        acknowledge({ ok: false, error: 'invalid_name' });
+        return;
+      }
+      if (!gameState.setPlayerName(joinedPlayerId, joinedPlayerToken, payload.name)) {
+        acknowledge({ ok: false, error: 'not_joined' });
+        return;
+      }
+
+      io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());
+      acknowledge({ ok: true });
+    });
+
     // Start a fresh game after dashboard authentication, clearing all claims.
     socket.on('game:new', async (acknowledge) => {
       if (typeof acknowledge !== 'function') return;

@@ -35,23 +35,40 @@
       const card = document.createElement('article');
       card.className = 'game-card';
 
-      const instruction = document.createElement('div');
-      instruction.className = 'player-instruction';
+      if (player.cardState === 'welcome') {
+        const welcome = document.createElement('div');
+        welcome.className = 'welcome-content';
 
-      const enterCode = document.createElement('span');
-      enterCode.className = 'instruction-text';
-      enterCode.textContent = 'ENTER CODE';
+        const welcomeTitle = document.createElement('strong');
+        welcomeTitle.className = 'welcome-title';
+        welcomeTitle.textContent = `WELCOME PLAYER ${index + 1}`;
 
-      const playerId = document.createElement('strong');
-      playerId.className = 'player-id';
-      playerId.textContent = player.playerId.toUpperCase();
-      if (player.color) playerId.style.color = player.color;
+        const playerName = document.createElement('span');
+        playerName.className = 'welcome-name';
+        playerName.textContent = player.playerName || '';
 
-      const joinPlayer = document.createElement('span');
-      joinPlayer.className = 'instruction-text';
-      joinPlayer.textContent = `TO JOIN PLAYER ${index + 1}`;
+        welcome.append(welcomeTitle, playerName);
+        card.append(welcome);
+      } else {
+        const instruction = document.createElement('div');
+        instruction.className = 'player-instruction';
 
-      instruction.append(enterCode, playerId, joinPlayer);
+        const enterCode = document.createElement('span');
+        enterCode.className = 'instruction-text';
+        enterCode.textContent = 'ENTER CODE';
+
+        const playerId = document.createElement('strong');
+        playerId.className = 'player-id';
+        playerId.textContent = player.playerId.toUpperCase();
+        if (player.color) playerId.style.color = player.color;
+
+        const joinPlayer = document.createElement('span');
+        joinPlayer.className = 'instruction-text';
+        joinPlayer.textContent = `TO JOIN PLAYER ${index + 1}`;
+
+        instruction.append(enterCode, playerId, joinPlayer);
+        card.append(instruction);
+      }
 
       const playerStatus = document.createElement('span');
       playerStatus.className = `game-status player-status is-${player.status}`;
@@ -67,7 +84,6 @@
       statuses.className = 'game-statuses';
       statuses.append(playerStatus, connectionStatus);
 
-      card.append(instruction);
       playerSlot.append(card, statuses);
       grid.append(playerSlot);
     });

@@ -15,7 +15,7 @@ class GameState {
     const gameID = this.createGameID();
     this.players = new Map(normalizedPlayers.map(({ playerId, color }) => [
       playerId,
-      { color, playerToken: null, socketId: null, connected: false },
+      { color, name: '', playerToken: null, socketId: null, connected: false },
     ]));
     this.gameID = gameID;
     return gameID;
@@ -48,6 +48,7 @@ class GameState {
       {
         playerToken: state.players[index].playerToken,
         color,
+        name: '',
         socketId: null,
         connected: false,
       },
@@ -182,6 +183,17 @@ class GameState {
     return true;
   }
 
+  setPlayerName(playerId, playerToken, name) {
+    playerId = this.findPlayerId(playerId);
+    if (!playerId || typeof name !== 'string' || name.length > 80) return false;
+
+    const player = this.players.get(playerId);
+    if (!playerToken || player.playerToken !== playerToken) return false;
+
+    player.name = name;
+    return true;
+  }
+
   releasePlayerClaim(playerId, playerToken, socketId) {
     playerId = this.findPlayerId(playerId);
     if (!playerId) return false;
@@ -202,6 +214,7 @@ class GameState {
       const { color } = this.players.get(playerId);
       this.players.set(playerId, {
         color,
+        name: '',
         playerToken: null,
         socketId: null,
         connected: false,
@@ -216,6 +229,8 @@ class GameState {
       players: Array.from(this.players, ([playerId, player]) => ({
         playerId,
         color: player.color,
+        cardState: player.playerToken ? 'welcome' : 'available',
+        playerName: player.name,
         status: player.playerToken ? 'joined' : 'available',
         connectionStatus: !player.playerToken
           ? 'not joined'

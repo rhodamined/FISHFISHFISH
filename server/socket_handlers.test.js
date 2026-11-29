@@ -66,10 +66,17 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
       : { ok: false, error: 'invalid_player_id' },
     markPlayerConnected: () => true,
     markPlayerDisconnected: () => true,
+    setPlayerName: (_playerId, _token, name) => typeof name === 'string' && name.length <= 80,
     getPersistentState: () => ({ version: 1, gameID: 'ABC123', players: [] }),
     getDashboardState: () => ({
       gameID: 'ABC123',
-      players: [{ playerId: 'FISH1', status: 'joined', connectionStatus: 'connected' }],
+      players: [{
+        playerId: 'FISH1',
+        cardState: 'welcome',
+        playerName: '',
+        status: 'joined',
+        connectionStatus: 'connected',
+      }],
     }),
   };
   const socket = new TestSocket();
@@ -97,7 +104,13 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
     event: 'dashboard:state',
     payload: {
       gameID: 'ABC123',
-      players: [{ playerId: 'FISH1', status: 'joined', connectionStatus: 'connected' }],
+      players: [{
+        playerId: 'FISH1',
+        cardState: 'welcome',
+        playerName: '',
+        status: 'joined',
+        connectionStatus: 'connected',
+      }],
     },
   });
 
@@ -106,6 +119,44 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
   });
   assert.deepEqual(response, { ok: false, error: 'invalid_player_id' });
   assert.equal(socket.rooms.has('player:FISH1'), true);
+});
+
+test('only the joined player can send live name updates to the dashboard', async () => {
+  let onConnection;
+  const broadcasts = [];
+  const io = {
+    on: (_event, handler) => { onConnection = handler; },
+    to: (room) => ({
+      emit: (event, payload) => broadcasts.push({ room, event, payload }),
+    }),
+  };
+  const GameState = require('./classes/game_state');
+  const gameState = new GameState();
+  gameState.startNewGame(['FISH1', 'FISH2']);
+  const socket = new TestSocket();
+  registerHandlers(io, gameState);
+  onConnection(socket);
+
+  let response;
+  await socket.handlers.get('player:name:update')({ name: 'Unauthenticated' }, (result) => {
+    response = result;
+  });
+  assert.deepEqual(response, { ok: false, error: 'not_joined' });
+
+  await socket.handlers.get('game:join')({ playerId: 'FISH1' }, () => {});
+  await socket.handlers.get('player:name:update')({ name: 'Ada Lovelace' }, (result) => {
+    response = result;
+  });
+  assert.deepEqual(response, { ok: true });
+  assert.equal(gameState.getDashboardState().players[0].playerName, 'Ada Lovelace');
+  assert.equal(broadcasts.at(-1).room, 'dashboard:admins');
+  assert.equal(broadcasts.at(-1).event, 'dashboard:state');
+
+  await socket.handlers.get('player:name:update')({ name: 'x'.repeat(81) }, (result) => {
+    response = result;
+  });
+  assert.deepEqual(response, { ok: false, error: 'invalid_name' });
+  assert.equal(gameState.getDashboardState().players[0].playerName, 'Ada Lovelace');
 });
 
 test('prevents one socket from joining a second Player ID', async () => {
@@ -474,6 +525,8 @@ test('marks a reconnect disconnected when saving its claim fails', async () => {
   assert.deepEqual(gameState.getDashboardState().players[0], {
     playerId: 'FISH1',
     color: null,
+    cardState: 'welcome',
+    playerName: '',
     status: 'joined',
     connectionStatus: 'disconnected',
   });

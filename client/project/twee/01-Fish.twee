@@ -1,4 +1,14 @@
 :: 01-Fish-001
-<<include "00-Your-Stats">>\
+You're a little baby fish.
+So new to the world. 
 
-Testing
+<label for="player-name">Welcome....</label>
+
+<input id="player-name" type="text" maxlength="8" placeholder="Enter name here" autofocus required>
+
+<div id="name-confirmation" class="name-confirmation">
+  <<link ">That's my name!" "01-Fish-002">><</link>>
+</div>
+
+
+:: 01-Fish-002

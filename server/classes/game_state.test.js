@@ -98,6 +98,8 @@ test('restores persisted game state with claims disconnected and preserves its G
   assert.deepEqual(restored.getDashboardState().players[0], {
     playerId: 'FISH1',
     color: '#123456',
+    cardState: 'welcome',
+    playerName: '',
     status: 'joined',
     connectionStatus: 'disconnected',
   });
@@ -155,15 +157,32 @@ test('allows one player token per ID and reports dashboard status', () => {
   assert.deepEqual(dashboardState.players[0], {
     playerId: 'FISH1',
     color: null,
+    cardState: 'welcome',
+    playerName: '',
     status: 'joined',
     connectionStatus: 'disconnected',
   });
   assert.deepEqual(dashboardState.players[1], {
     playerId: 'FISH2',
     color: null,
+    cardState: 'available',
+    playerName: '',
     status: 'available',
     connectionStatus: 'not joined',
   });
+});
+
+test('sets a player name only for its active claim and exposes the welcome card state', () => {
+  const gameState = new GameState();
+  gameState.startNewGame(codes);
+  const claim = gameState.claimPlayerId('FISH1');
+
+  assert.equal(gameState.setPlayerName('FISH1', claim.playerToken, 'A name'), true);
+  assert.equal(gameState.getDashboardState().players[0].cardState, 'welcome');
+  assert.equal(gameState.getDashboardState().players[0].playerName, 'A name');
+  assert.equal(gameState.setPlayerName('FISH1', 'wrong-token', 'Other'), false);
+  assert.equal(gameState.setPlayerName('FISH1', claim.playerToken, 'x'.repeat(81)), false);
+  assert.equal(gameState.getDashboardState().players[0].playerName, 'A name');
 });
 
 test('disconnecting retains the claim and stale socket disconnects do not override reconnects', () => {
@@ -198,6 +217,8 @@ test('reset preserves player IDs but invalidates player claims and tokens', () =
   assert.deepEqual(gameState.getDashboardState().players[0], {
     playerId: 'FISH1',
     color: '#ABCDEF',
+    cardState: 'available',
+    playerName: '',
     status: 'available',
     connectionStatus: 'not joined',
   });

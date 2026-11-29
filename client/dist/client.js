@@ -97,14 +97,33 @@
         });
         localStorage.setItem(gameIdStorageKey, response.gameID);
       }
-      window.SugarCube.State.variables.name = playerId;
+      if (!payload.playerToken) window.SugarCube.State.variables.name = '';
       sessionStorage.setItem('fishfishfish.playerId', joinedPlayerId);
       sessionStorage.removeItem('fishfishfish.gameCode');
       sessionStorage.setItem('fishfishfish.playerToken', playerToken);
+      socket.emit('player:name:update', {
+        name: window.SugarCube.State.variables.name || '',
+      });
       setJoinStatus(`Joined as player ${response.playerId}.`);
       window.SugarCube.Engine.play('01-Fish-001');
+      const nameInput = document.querySelector('#player-name');
+      if (nameInput) nameInput.value = window.SugarCube.State.variables.name || '';
     });
   };
+
+  document.addEventListener('input', (event) => {
+    if (!(event.target instanceof HTMLInputElement) || event.target.id !== 'player-name') return;
+
+    const name = event.target.value;
+    const confirmation = document.querySelector('#name-confirmation');
+    if (confirmation) {
+      confirmation.classList.toggle('is-visible', name.trim().length > 3);
+    }
+    window.SugarCube.State.variables.name = name;
+    if (socket.connected && joinedPlayerId && playerToken) {
+      socket.emit('player:name:update', { name });
+    }
+  });
 
   // Show the pending state while Socket.IO establishes or restores a connection.
   socket.on('connect', () => {

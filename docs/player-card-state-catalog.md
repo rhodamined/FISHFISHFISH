@@ -8,8 +8,8 @@ added or changed.
 
 | State | Meaning | How the player gets here | Card display | Available actions | Next states |
 |---|---|---|---|---|---|
-| `AVAILABLE` | Nobody has claimed this player slot in the current game. | A new game starts, or the slot is reset for a new game. | Show the join instructions and the Player ID. | None on the card. The player can enter the ID in the game client. | `JOINED` when the server accepts a player's Player ID. |
-| `JOINED` | A player has claimed this slot in the current game. | The server accepts the Player ID and issues a player token. | Show the join instructions and Player ID, with the player status as joined. | None on the card. | `AVAILABLE` when a new game starts. |
+| `AVAILABLE` | Nobody has claimed this player slot in the current game. | A new game starts, or the slot is reset for a new game. | Show the join instructions and the Player ID. | None on the card. The player can enter the ID in the game client. | `WELCOME` when the server accepts a player's Player ID. |
+| `WELCOME` | A player has successfully claimed this slot and is entering their name. | The server accepts the Player ID and issues a player token. | Replace the join instructions with “WELCOME PLAYER [number]” and show the name as it is typed in the client. | Player enters a name in passage `01-Fish-001`; updates appear live on the dashboard. The live name is in memory and clears when the server restarts or a new game starts. | `AVAILABLE` when a new game starts. |
 
 ## Connection status
 
@@ -30,10 +30,10 @@ state, connection status, or card behavior.
 ## Current transitions
 
 ```text
-AVAILABLE -- server accepts Player ID --> JOINED
-JOINED -- new game starts --> AVAILABLE
-JOINED / CONNECTED -- client disconnects or server restarts --> JOINED / DISCONNECTED
-JOINED / DISCONNECTED -- client reconnects with saved token --> JOINED / CONNECTED
+AVAILABLE -- server accepts Player ID --> WELCOME
+WELCOME -- new game starts --> AVAILABLE
+WELCOME / CONNECTED -- client disconnects or server restarts --> WELCOME / DISCONNECTED
+WELCOME / DISCONNECTED -- client reconnects with saved token --> WELCOME / CONNECTED
 ```
 
 ## Adding or changing a state
