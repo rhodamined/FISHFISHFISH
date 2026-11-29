@@ -13,7 +13,7 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
-  padding: clamp(0.75rem, 2vw, 2rem);
+  padding: 0 clamp(0.75rem, 2vw, 2rem) clamp(0.75rem, 2vw, 2rem);
 }
 
 .dashboard {
@@ -35,6 +35,7 @@ body {
 
 .dashboard-controls {
   justify-content: space-between;
+  margin-top: 0.5rem;
   margin-bottom: 1rem;
 }
 
@@ -181,6 +182,10 @@ body {
 .game-statuses[data-display-mode="dots"] .game-status {
   gap: 0;
   font-size: 0;
+}
+
+.game-statuses[data-display-mode="dots"] {
+  justify-content: flex-start;
 }
 
 .game-statuses[data-display-mode="hidden"] {
