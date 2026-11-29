@@ -13,29 +13,42 @@
     gameIdDisplay.textContent = state.gameID;
     grid.replaceChildren();
 
-    state.players.forEach((player) => {
+    state.players.forEach((player, index) => {
       const card = document.createElement('article');
       card.className = `game-card${player.status === 'joined' ? ' is-joined' : ''}`;
 
+      const instruction = document.createElement('div');
+      instruction.className = 'player-instruction';
+
+      const enterCode = document.createElement('span');
+      enterCode.className = 'instruction-text';
+      enterCode.textContent = 'ENTER CODE';
+
       const playerId = document.createElement('strong');
       playerId.className = 'player-id';
-      playerId.textContent = player.playerId;
+      playerId.textContent = player.playerId.toUpperCase();
+
+      const joinPlayer = document.createElement('span');
+      joinPlayer.className = 'instruction-text';
+      joinPlayer.textContent = `TO JOIN PLAYER ${index + 1}`;
+
+      instruction.append(enterCode, playerId, joinPlayer);
 
       const playerStatus = document.createElement('span');
       playerStatus.className = `game-status player-status is-${player.status}`;
-      playerStatus.textContent = player.status === 'joined' ? 'Player joined' : 'Available';
+      playerStatus.textContent = player.status === 'joined' ? 'joined' : 'available';
 
       const connectionStatus = document.createElement('span');
       connectionStatus.className = `game-status connection-status is-${player.connectionStatus.replaceAll(' ', '-')}`;
       connectionStatus.textContent = player.connectionStatus === 'not joined'
-        ? 'Not connected'
-        : player.connectionStatus === 'connected' ? 'Connected' : 'Disconnected';
+        ? 'not connected'
+        : player.connectionStatus === 'connected' ? 'connected' : 'disconnected';
 
       const statuses = document.createElement('div');
       statuses.className = 'game-statuses';
       statuses.append(playerStatus, connectionStatus);
 
-      card.append(playerId, statuses);
+      card.append(instruction, statuses);
       grid.append(card);
     });
   };

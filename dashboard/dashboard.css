@@ -92,9 +92,25 @@ body {
   background: #211b18;
 }
 
+.player-instruction {
+  display: flex;
+  min-height: 10rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  text-align: center;
+}
+
+.instruction-text {
+  font-size: clamp(1.25rem, 1vw, 1.25rem);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
 .player-id {
   overflow-wrap: anywhere;
-  font-size: clamp(1.25rem, 2.7vw, 2.5rem);
+  font-size: clamp(1.4rem, 3vw, 2.75rem);
   font-weight: 700;
   letter-spacing: 0.04em;
 }
