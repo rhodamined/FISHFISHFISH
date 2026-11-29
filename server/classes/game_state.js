@@ -1,6 +1,8 @@
 const { randomInt, randomUUID } = require('node:crypto');
 
 const GAME_ID_CHARACTERS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const FEEDING_CLICKS_PER_SIZE = 5;
+const MAX_FOOD_SIZE = 10;
 const PLAYER_CARD_STATES = new Set(['available', 'welcome']);
 const DEFAULT_PLAYER_VARIABLES = Object.freeze({
   name: 'nobody',
@@ -14,6 +16,8 @@ class GameState {
     this.players = new Map();
     this.foodDatabase = [];
     this.currentFood = null;
+    this.fedFoodIndexes = new Set();
+    this.feedingClickCount = 0;
     this.gameID = null;
     this.issuedGameIDs = new Set();
   }
@@ -36,6 +40,8 @@ class GameState {
     ]));
     this.foodDatabase = normalizedFoodDatabase;
     this.currentFood = null;
+    this.fedFoodIndexes = new Set();
+    this.feedingClickCount = 0;
     this.gameID = gameID;
     return gameID;
   }
@@ -76,6 +82,34 @@ class GameState {
     const normalizedCurrentFood = state.currentFood
       ? this.normalizeFoodDatabase([state.currentFood])[0]
       : null;
+    let normalizedFedFoodIndexes;
+    if (state.fedFoodIndexes === undefined) {
+      normalizedFedFoodIndexes = new Set();
+      if (normalizedCurrentFood) {
+        const currentFoodIndex = normalizedFoodDatabase.findIndex((food) => (
+          this.areFoodItemsEqual(food, normalizedCurrentFood)
+        ));
+        if (currentFoodIndex !== -1) normalizedFedFoodIndexes.add(currentFoodIndex);
+      }
+    } else {
+      if (!Array.isArray(state.fedFoodIndexes)
+        || state.fedFoodIndexes.some((index) => (
+          !Number.isInteger(index)
+          || index < 0
+          || index >= normalizedFoodDatabase.length
+        ))
+        || new Set(state.fedFoodIndexes).size !== state.fedFoodIndexes.length) {
+        throw new Error('Saved game state contains invalid fed food indexes.');
+      }
+      normalizedFedFoodIndexes = new Set(state.fedFoodIndexes);
+    }
+    const feedingClickCount = state.feedingClickCount
+      ?? Math.min(normalizedFedFoodIndexes.size, FEEDING_CLICKS_PER_SIZE * MAX_FOOD_SIZE);
+    if (!Number.isInteger(feedingClickCount)
+      || feedingClickCount < 0
+      || feedingClickCount > FEEDING_CLICKS_PER_SIZE * MAX_FOOD_SIZE) {
+      throw new Error('Saved game state contains an invalid feeding click count.');
+    }
 
     this.players = new Map(normalizedPlayers.map(({ playerId, color }, index) => [
       playerId,
@@ -91,6 +125,8 @@ class GameState {
     ]));
     this.foodDatabase = normalizedFoodDatabase;
     this.currentFood = normalizedCurrentFood;
+    this.fedFoodIndexes = normalizedFedFoodIndexes;
+    this.feedingClickCount = feedingClickCount;
     this.gameID = state.gameID;
     this.issuedGameIDs.add(state.gameID);
   }
@@ -101,6 +137,8 @@ class GameState {
       gameID: this.gameID,
       foodDatabase: this.foodDatabase.map((food) => ({ ...food })),
       currentFood: this.currentFood ? { ...this.currentFood } : null,
+      fedFoodIndexes: Array.from(this.fedFoodIndexes),
+      feedingClickCount: this.feedingClickCount,
       players: Array.from(this.players, ([playerId, player]) => ({
         playerId,
         color: player.color,
@@ -204,10 +242,17 @@ class GameState {
   }
 
   chooseFoodForFeeding() {
-    const eligibleFoods = this.foodDatabase.filter((food) => food.size === 1);
-    if (eligibleFoods.length === 0) return null;
+    const size = this.getNextFoodSize();
+    this.feedingClickCount = Math.min(this.feedingClickCount + 1, FEEDING_CLICKS_PER_SIZE * MAX_FOOD_SIZE);
+    const availableIndexes = this.foodDatabase
+      .map((food, index) => ({ food, index }))
+      .filter(({ food, index }) => food.size === size && !this.fedFoodIndexes.has(index))
+      .map(({ index }) => index);
+    if (availableIndexes.length === 0) return null;
 
-    this.currentFood = { ...eligibleFoods[randomInt(eligibleFoods.length)] };
+    const foodIndex = availableIndexes[randomInt(availableIndexes.length)];
+    this.currentFood = { ...this.foodDatabase[foodIndex] };
+    this.fedFoodIndexes.add(foodIndex);
     return { ...this.currentFood };
   }
 
@@ -215,8 +260,61 @@ class GameState {
     return this.currentFood ? { ...this.currentFood } : null;
   }
 
-  restoreCurrentFood(food) {
-    this.currentFood = food ? this.normalizeFoodDatabase([food])[0] : null;
+  getRemainingFoodCount(size) {
+    return this.foodDatabase.reduce((count, food, index) => (
+      count + (food.size === size && !this.fedFoodIndexes.has(index) ? 1 : 0)
+    ), 0);
+  }
+
+  hasFoodOfSize(size) {
+    return this.foodDatabase.some((food) => food.size === size);
+  }
+
+  getNextFoodSize() {
+    return Math.min(
+      Math.floor(this.feedingClickCount / FEEDING_CLICKS_PER_SIZE) + 1,
+      MAX_FOOD_SIZE,
+    );
+  }
+
+  getFeedingState() {
+    return {
+      currentFood: this.getCurrentFood(),
+      fedFoodIndexes: Array.from(this.fedFoodIndexes),
+      feedingClickCount: this.feedingClickCount,
+    };
+  }
+
+  restoreFeedingState(state) {
+    if (!state || !Array.isArray(state.fedFoodIndexes)) {
+      throw new Error('Feeding state must contain fed food indexes.');
+    }
+    if (state.fedFoodIndexes.some((index) => (
+      !Number.isInteger(index)
+      || index < 0
+      || index >= this.foodDatabase.length
+    )) || new Set(state.fedFoodIndexes).size !== state.fedFoodIndexes.length) {
+      throw new Error('Feeding state contains invalid fed food indexes.');
+    }
+    if (!Number.isInteger(state.feedingClickCount)
+      || state.feedingClickCount < 0
+      || state.feedingClickCount > FEEDING_CLICKS_PER_SIZE * MAX_FOOD_SIZE) {
+      throw new Error('Feeding state contains an invalid feeding click count.');
+    }
+    this.currentFood = state.currentFood
+      ? this.normalizeFoodDatabase([state.currentFood])[0]
+      : null;
+    this.fedFoodIndexes = new Set(state.fedFoodIndexes);
+    this.feedingClickCount = state.feedingClickCount;
+  }
+
+  areFoodItemsEqual(first, second) {
+    return first.name === second.name
+      && first.size === second.size
+      && first.speedModifier === second.speedModifier
+      && first.strengthModifier === second.strengthModifier
+      && first.mutationModifier === second.mutationModifier
+      && first.flavorText === second.flavorText;
   }
 
   // Return the canonical player ID for a submitted code, or null if unknown.

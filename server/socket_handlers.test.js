@@ -183,7 +183,7 @@ test('only the joined player can persist and broadcast initialized variables', a
   assert.equal(gameState.getDashboardState().players[0].playerName, 'Ada Lovelace');
 });
 
-test('authenticated feeding time selects, saves, and sends size-one food to joined players', async () => {
+test('authenticated feeding time advances size after five clicks without repeating food', async () => {
   let onConnection;
   const broadcasts = [];
   const io = {
@@ -194,24 +194,14 @@ test('authenticated feeding time selects, saves, and sends size-one food to join
   };
   const GameState = require('./classes/game_state');
   const gameState = new GameState();
-  const foods = [
-    {
-      name: 'Big kelp',
-      size: 2,
-      speedModifier: 0,
-      strengthModifier: 2,
-      mutationModifier: 0,
-      flavorText: 'Too big.',
-    },
-    {
-      name: 'Tiny pearl',
-      size: 1,
-      speedModifier: 1,
-      strengthModifier: 0,
-      mutationModifier: 2,
-      flavorText: 'A tiny treat.',
-    },
-  ];
+  const foods = Array.from({ length: 10 }, (_, index) => ({
+    name: `Food ${index + 1}`,
+    size: index < 5 ? 1 : 2,
+    speedModifier: 0,
+    strengthModifier: index,
+    mutationModifier: 0,
+    flavorText: `Flavor ${index + 1}`,
+  }));
   gameState.startNewGame(['FISH1', 'FISH2'], foods);
   const savedStates = [];
   const registerPlayer = new TestSocket();
@@ -230,21 +220,36 @@ test('authenticated feeding time selects, saves, and sends size-one food to join
   await dashboard.handlers.get('dashboard:feeding-time')((result) => {
     response = result;
   });
+  assert.equal(response.ok, true);
+  assert.equal(response.size, 1);
+  const servedFoods = [response.food];
+  assert.deepEqual(savedStates.at(-1).currentFood, response.food);
 
-  assert.deepEqual(response, { ok: true, food: foods[1] });
-  assert.deepEqual(savedStates.at(-1).currentFood, foods[1]);
+  for (let click = 1; click < 5; click += 1) {
+    await dashboard.handlers.get('dashboard:feeding-time')((result) => {
+      response = result;
+    });
+    assert.equal(response.ok, true);
+    assert.equal(response.size, 1);
+    servedFoods.push(response.food);
+  }
+  assert.equal(new Set(servedFoods.map((food) => food.name)).size, 5);
+
+  await dashboard.handlers.get('dashboard:feeding-time')((result) => {
+    response = result;
+  });
+  assert.equal(response.ok, true);
+  assert.equal(response.size, 2);
+  assert.equal(servedFoods.some((food) => food.name === response.food.name), false);
+  assert.deepEqual(savedStates.at(-1).currentFood, response.food);
   assert.ok(broadcasts.some(({ room, event, payload }) => (
     room === 'player:FISH1' && event === 'feeding:started'
-      && payload.food.name === 'Tiny pearl'
+      && payload.food.name === response.food.name
+      && payload.size === 2
   )));
   assert.equal(broadcasts.some(({ room, event }) => (
     room === 'player:FISH2' && event === 'feeding:started'
   )), false);
-  assert.ok(broadcasts.some(({ room, event, payload }) => (
-    room === 'dashboard:admins'
-      && event === 'dashboard:feeding-food'
-      && payload.food.name === 'Tiny pearl'
-  )));
 });
 
 test('feeding time requires dashboard authentication and an eligible food item', async () => {
@@ -274,7 +279,12 @@ test('feeding time requires dashboard authentication and an eligible food item',
   await dashboard.handlers.get('dashboard:feeding-time')((result) => {
     response = result;
   });
-  assert.deepEqual(response, { ok: false, error: 'no_food_available' });
+  assert.deepEqual(response, {
+    ok: false,
+    error: 'no_food_available',
+    size: 1,
+    feedingClickCount: 1,
+  });
 });
 
 test('restores player variables when the JSON-state save fails', async () => {

@@ -5,6 +5,7 @@
   const authStatus = document.querySelector('#dashboard-auth-status');
   const socketStatus = document.querySelector('#socket-status');
   const newGameButton = document.querySelector('#new-game-button');
+  const feedingControls = document.querySelector('#feeding-controls');
   const feedingTimeButton = document.querySelector('#feeding-time-button');
   const feedingFood = document.querySelector('#feeding-food');
   const feedingStatus = document.querySelector('#feeding-status');
@@ -112,6 +113,7 @@
         authenticated = false;
         dashboardPassword = '';
         loginForm.hidden = false;
+        feedingControls.hidden = true;
         newGameButton.disabled = true;
         feedingTimeButton.disabled = true;
         gameIdInfo.hidden = true;
@@ -127,6 +129,7 @@
       dashboardPassword = password;
       passwordInput.value = '';
       loginForm.hidden = true;
+      feedingControls.hidden = false;
       gameIdInfo.hidden = false;
       statusDisplayControl.hidden = false;
       statusDisplayMode.disabled = false;
@@ -157,14 +160,14 @@
       feedingTimeButton.disabled = !authenticated;
       if (timeoutError || !response?.ok) {
         feedingStatus.textContent = response?.error === 'no_food_available'
-          ? 'No size 1 food is available.'
+          ? `No size ${response.size} food is available.`
           : response?.error === 'state_save_failed'
             ? 'Could not save the feeding selection.'
             : 'Unable to start feeding time.';
         return;
       }
 
-      feedingStatus.textContent = 'Feeding time!';
+      feedingStatus.textContent = `Feeding time! Size ${response.size}.`;
       renderFeedingFood(response.food);
     });
   });
@@ -208,6 +211,10 @@
     socket.timeout(10000).emit('game:new', (timeoutError, response) => {
       newGameButton.disabled = !authenticated;
       feedingTimeButton.disabled = !authenticated;
+      if (!timeoutError && response?.ok) {
+        feedingFood.textContent = '';
+        feedingStatus.textContent = '';
+      }
       authStatus.textContent = timeoutError || !response?.ok
         ? response?.error === 'sync_failed'
           ? 'Unable to refresh player IDs. The current game was not reset.'
@@ -225,6 +232,7 @@
     if (dashboardPassword) authenticate(dashboardPassword);
     else {
       loginForm.hidden = false;
+      feedingControls.hidden = true;
       authStatus.textContent = 'Enter the dashboard password to view player IDs.';
     }
   });
@@ -244,6 +252,7 @@
     authenticated = false;
     newGameButton.disabled = true;
     feedingTimeButton.disabled = true;
+    feedingControls.hidden = true;
     renderFeedingFood(null);
     feedingStatus.textContent = '';
     gameIdInfo.hidden = true;

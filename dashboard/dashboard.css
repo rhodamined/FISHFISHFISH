@@ -129,6 +129,10 @@ body {
   text-align: center;
 }
 
+.feeding-controls[hidden] {
+  display: none;
+}
+
 #feeding-food {
   min-height: 1.5em;
   margin: 0;

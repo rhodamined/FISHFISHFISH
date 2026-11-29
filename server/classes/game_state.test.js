@@ -217,16 +217,59 @@ test('chooses only size-one food and persists the current selection', () => {
   assert.deepEqual(gameState.chooseFoodForFeeding(), foods[1]);
   assert.deepEqual(gameState.getCurrentFood(), foods[1]);
   assert.deepEqual(gameState.getPersistentState().currentFood, foods[1]);
+  assert.equal(gameState.getRemainingFoodCount(1), 0);
+  assert.equal(gameState.chooseFoodForFeeding(), null);
+  assert.equal(gameState.hasFoodOfSize(1), true);
 
   const restored = new GameState();
   restored.restorePersistentState(gameState.getPersistentState());
   assert.deepEqual(restored.getCurrentFood(), foods[1]);
+  assert.equal(restored.getRemainingFoodCount(1), 0);
+  assert.equal(restored.chooseFoodForFeeding(), null);
   restored.startNewGame(codes, foods);
   assert.equal(restored.getCurrentFood(), null);
 
   const noEligibleFoods = new GameState();
   noEligibleFoods.startNewGame(codes, [foods[0]]);
   assert.equal(noEligibleFoods.chooseFoodForFeeding(), null);
+  assert.equal(noEligibleFoods.hasFoodOfSize(1), false);
+});
+
+test('advances food size after each five clicks and caps at size ten', () => {
+  const gameState = new GameState();
+  const foods = Array.from({ length: 10 }, (_, index) => ({
+    name: `Food ${index + 1}`,
+    size: index + 1,
+    speedModifier: 0,
+    strengthModifier: 0,
+    mutationModifier: 0,
+    flavorText: `Flavor ${index + 1}`,
+  }));
+  gameState.startNewGame(codes, foods);
+
+  for (let click = 0; click < 5; click += 1) {
+    assert.equal(gameState.getNextFoodSize(), 1);
+    const food = gameState.chooseFoodForFeeding();
+    assert.equal(food?.size ?? null, click === 0 ? 1 : null);
+  }
+  assert.equal(gameState.getNextFoodSize(), 2);
+
+  for (let click = 0; click < 45; click += 1) {
+    const expectedSize = Math.min(Math.floor(click / 5) + 2, 10);
+    assert.equal(gameState.getNextFoodSize(), expectedSize);
+    const food = gameState.chooseFoodForFeeding();
+    assert.equal(food?.size ?? null, click % 5 === 0 ? expectedSize : null);
+  }
+  assert.equal(gameState.getNextFoodSize(), 10);
+  assert.equal(gameState.getFeedingState().feedingClickCount, 50);
+
+  const restored = new GameState();
+  restored.restorePersistentState(gameState.getPersistentState());
+  assert.equal(restored.getNextFoodSize(), 10);
+  assert.equal(restored.getFeedingState().feedingClickCount, 50);
+  restored.chooseFoodForFeeding();
+  assert.equal(restored.getFeedingState().feedingClickCount, 50);
+  assert.equal(restored.getNextFoodSize(), 10);
 });
 
 test('allows one player token per ID and reports dashboard status', () => {

@@ -11,7 +11,7 @@ function registerSocketHandlers(
   saveDashboardConfig,
 ) {
   let gameResetInProgress = false;
-  let playerVariableWrites = Promise.resolve();
+  let gameStateWrites = Promise.resolve();
 
   // Register the per-client connection lifecycle and initial readiness event.
   io.on('connection', (socket) => {
@@ -146,8 +146,8 @@ function registerSocketHandlers(
         acknowledge({ ok: true });
       };
 
-      const pendingUpdate = playerVariableWrites.then(update, update);
-      playerVariableWrites = pendingUpdate.catch(() => {});
+      const pendingUpdate = gameStateWrites.then(update, update);
+      gameStateWrites = pendingUpdate.catch(() => {});
       await pendingUpdate;
     });
 
@@ -172,33 +172,45 @@ function registerSocketHandlers(
           acknowledge({ ok: false, error: 'reset_in_progress' });
           return;
         }
-        const previousFood = gameState.getCurrentFood();
+        const size = gameState.getNextFoodSize();
+        const previousFeedingState = gameState.getFeedingState();
         const food = gameState.chooseFoodForFeeding();
-        if (!food) {
-          acknowledge({ ok: false, error: 'no_food_available' });
-          return;
-        }
 
         try {
           await saveGameState(gameState.getPersistentState());
         } catch (error) {
-          gameState.restoreCurrentFood(previousFood);
+          gameState.restoreFeedingState(previousFeedingState);
           console.error(`[Game ${gameState.gameID}] Unable to persist feeding selection.`, error);
           acknowledge({ ok: false, error: 'state_save_failed' });
+          return;
+        }
+
+        if (!food) {
+          acknowledge({
+            ok: false,
+            error: 'no_food_available',
+            size,
+            feedingClickCount: gameState.feedingClickCount,
+          });
           return;
         }
 
         io.to('dashboard:admins').emit('dashboard:feeding-food', { food });
         for (const player of gameState.getDashboardState().players) {
           if (player.status === 'joined') {
-            io.to(`player:${player.playerId}`).emit('feeding:started', { food });
+            io.to(`player:${player.playerId}`).emit('feeding:started', { food, size });
           }
         }
-        acknowledge({ ok: true, food });
+        acknowledge({
+          ok: true,
+          food,
+          size,
+          feedingClickCount: gameState.feedingClickCount,
+        });
       };
 
-      const pendingUpdate = playerVariableWrites.then(startFeeding, startFeeding);
-      playerVariableWrites = pendingUpdate.catch(() => {});
+      const pendingUpdate = gameStateWrites.then(startFeeding, startFeeding);
+      gameStateWrites = pendingUpdate.catch(() => {});
       await pendingUpdate;
     });
 
@@ -223,7 +235,7 @@ function registerSocketHandlers(
       }
 
       gameResetInProgress = true;
-      await playerVariableWrites;
+      await gameStateWrites;
       let refreshedGameData;
       try {
         const sheetData = await readGameDataFromGSheet();

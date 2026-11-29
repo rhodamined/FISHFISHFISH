@@ -128,10 +128,12 @@ So new to the world.
   &lt;&lt;link &quot;&gt;That&#39;s my name!&quot; &quot;01-Fish-002&quot;&gt;&gt;&lt;&lt;/link&gt;&gt;
 &lt;/div&gt;</tw-passagedata><tw-passagedata pid="5" name="01-Fish-002" tags="" position="600,100" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
-You are so hungry.</tw-passagedata><tw-passagedata pid="6" name="02-Food-001" tags="" position="725,100" size="100,100">Is this $currentFood.name?
+You are so hungry.</tw-passagedata><tw-passagedata pid="6" name="02-Food-001" tags="" position="725,100" size="100,100">($currentFood.name)
 
-&lt;&lt;link &quot;Eat this&quot; &quot;02-Ate-It&quot;&gt;&gt;&lt;&lt;/link&gt;&gt;
-&lt;&lt;link &quot;Don&#39;t eat this&quot; &quot;01-Fish-002&quot;&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="7" name="02-Ate-It" tags="" position="850,100" size="100,100">Strength modifier: $currentFood.strengthModifier
+Is this food?
+
+&lt;&lt;link &quot;&gt;Eat this&quot; &quot;02-Ate-It&quot;&gt;&gt;&lt;&lt;/link&gt;&gt;
+&lt;&lt;link &quot;&gt;Don&#39;t eat this&quot; &quot;01-Fish-002&quot;&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="7" name="02-Ate-It" tags="" position="850,100" size="100,100">Strength modifier: $currentFood.strengthModifier
 Speed modifier: $currentFood.speedModifier
 Mutation modifier: $currentFood.mutationModifier
 Flavor: $currentFood.flavorText</tw-passagedata></tw-storydata>
