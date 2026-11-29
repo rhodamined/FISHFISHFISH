@@ -1,6 +1,7 @@
 const DASHBOARD_PASSWORD = process.env.DASHBOARD_PASSWORD || 'jasper';
 const { STATUS_DISPLAY_MODES } = require('./dashboard_config_store');
 
+// Attach the player and authenticated-dashboard event handlers to the Socket.IO server.
 function registerSocketHandlers(
   io,
   gameState,
@@ -10,6 +11,7 @@ function registerSocketHandlers(
   saveDashboardConfig,
 ) {
   let gameResetInProgress = false;
+  let playerVariableWrites = Promise.resolve();
 
   // Register the per-client connection lifecycle and initial readiness event.
   io.on('connection', (socket) => {
@@ -57,6 +59,7 @@ function registerSocketHandlers(
       if (typeof acknowledge === 'function') acknowledge({ ok: true });
     });
 
+    // Validate, persist, and broadcast an authenticated dashboard's status display preference.
     socket.on('dashboard:status-style:set', async (payload, acknowledge) => {
       if (typeof acknowledge !== 'function') return;
       if (!socket.data.dashboardAuthenticated) {
@@ -91,24 +94,58 @@ function registerSocketHandlers(
       acknowledge({ ok: true, mode: dashboardConfig.statusDisplayMode });
     });
 
-    socket.on('player:name:update', (payload, acknowledge) => {
+    // Save an authenticated player's SugarCube variables before publishing the updated dashboard.
+    socket.on('player:variables:update', async (payload, acknowledge) => {
       if (typeof acknowledge !== 'function') acknowledge = () => {};
       if (!joinedPlayerId || !joinedPlayerToken) {
         acknowledge({ ok: false, error: 'not_joined' });
         return;
       }
-      if (!payload || typeof payload !== 'object' || Array.isArray(payload)
-        || typeof payload.name !== 'string' || payload.name.length > 80) {
-        acknowledge({ ok: false, error: 'invalid_name' });
+      if (gameResetInProgress) {
+        acknowledge({ ok: false, error: 'reset_in_progress' });
         return;
       }
-      if (!gameState.setPlayerName(joinedPlayerId, joinedPlayerToken, payload.name)) {
-        acknowledge({ ok: false, error: 'not_joined' });
+      if (typeof saveGameState !== 'function') {
+        acknowledge({ ok: false, error: 'state_save_unavailable' });
         return;
       }
 
-      io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());
-      acknowledge({ ok: true });
+      const playerId = joinedPlayerId;
+      const playerToken = joinedPlayerToken;
+      // Apply and save one update at a time so rapid client changes cannot overwrite newer state.
+      const update = async () => {
+        let previousVariables;
+        try {
+          previousVariables = gameState.setPlayerVariables(
+            playerId,
+            playerToken,
+            payload?.variables,
+          );
+        } catch (error) {
+          acknowledge({ ok: false, error: 'invalid_player_variables' });
+          return;
+        }
+        if (!previousVariables) {
+          acknowledge({ ok: false, error: 'not_joined' });
+          return;
+        }
+
+        try {
+          await saveGameState(gameState.getPersistentState());
+        } catch (error) {
+          gameState.restorePlayerVariables(playerId, playerToken, previousVariables);
+          console.error(`[Game ${gameState.gameID}] Unable to persist player variables for ${playerId}.`, error);
+          acknowledge({ ok: false, error: 'state_save_failed' });
+          return;
+        }
+
+        io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());
+        acknowledge({ ok: true });
+      };
+
+      const pendingUpdate = playerVariableWrites.then(update, update);
+      playerVariableWrites = pendingUpdate.catch(() => {});
+      await pendingUpdate;
     });
 
     // Start a fresh game after dashboard authentication, clearing all claims.
@@ -132,6 +169,7 @@ function registerSocketHandlers(
       }
 
       gameResetInProgress = true;
+      await playerVariableWrites;
       let refreshedPlayerIds;
       try {
         refreshedPlayerIds = gameState.normalizePlayers(
@@ -254,6 +292,7 @@ function registerSocketHandlers(
           gameID: gameState.gameID,
           playerId: claim.playerId,
           playerToken: claim.playerToken,
+          variables: gameState.getPlayerVariables(claim.playerId),
         });
         io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());
       } catch (error) {

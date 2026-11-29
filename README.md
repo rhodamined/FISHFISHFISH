@@ -21,7 +21,9 @@ dashboard/
 server/
   index.js            Express and Socket.IO entry point
   socket_handlers.js  Player and dashboard socket events
-  classes/            In-memory game state and tests
+  classes/            Game-state model and tests
+  state_store.js      Private JSON save-state persistence
+  data/               Runtime game-state and dashboard config (Git-ignored)
   google_oauth.js     Google credential helper
   google_sheets.js    Google Sheets reader and writer
 ```
@@ -275,6 +277,13 @@ the browser can reconnect using its saved token. The save file is ignored by
 Git and should remain private because it contains player reconnect tokens.
 Back it up securely if preserving the current game across droplet replacement
 is important.
+
+The initialized player variables `$name`, `$strength`, `$speed`, and `$status`
+are saved in the same JSON state. Name input updates are sent live; the client
+also synchronizes variables when a SugarCube passage changes. The server
+validates and saves each update before broadcasting the changed name to the
+dashboard. Rejoining restores the saved values, while starting a new game
+resets them to the story's `StoryInit` defaults.
 
 ## Dashboard status
 

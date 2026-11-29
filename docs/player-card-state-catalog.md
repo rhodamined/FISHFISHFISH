@@ -9,7 +9,16 @@ added or changed.
 | State | Meaning | How the player gets here | Card display | Available actions | Next states |
 |---|---|---|---|---|---|
 | `AVAILABLE` | Nobody has claimed this player slot in the current game. | A new game starts, or the slot is reset for a new game. | Show the join instructions and the Player ID. | None on the card. The player can enter the ID in the game client. | `WELCOME` when the server accepts a player's Player ID. |
-| `WELCOME` | A player has successfully claimed this slot and is entering their name. | The server accepts the Player ID and issues a player token. | Replace the join instructions with “WELCOME PLAYER [number]” and show the name as it is typed in the client. | Player enters a name in passage `01-Fish-001`; updates appear live on the dashboard. The live name is in memory and clears when the server restarts or a new game starts. | `AVAILABLE` when a new game starts. |
+| `WELCOME` | A player has successfully claimed this slot and is entering their name. | The server accepts the Player ID and issues a player token. | Replace the join instructions with “WELCOME PLAYER [number]” and show the name as it is typed in the client. | Player enters a name in passage `01-Fish-001`; updates appear live on the dashboard and are saved with the player's game variables. | `AVAILABLE` when a new game starts. |
+
+## Persisted player variables
+
+The server saves the initialized SugarCube variables `name`, `strength`,
+`speed`, and `status` in `server/data/game-state.json`. Name input and passage
+changes synchronize these values to the server; a successful save is required
+before the dashboard receives the updated player name. On reconnect or server
+restart, the server returns the saved values to the client. Starting a new game
+resets them to their `StoryInit` defaults.
 
 ## Connection status
 

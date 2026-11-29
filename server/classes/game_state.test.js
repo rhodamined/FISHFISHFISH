@@ -166,23 +166,75 @@ test('allows one player token per ID and reports dashboard status', () => {
     playerId: 'FISH2',
     color: null,
     cardState: 'available',
-    playerName: '',
+    playerName: 'nobody',
     status: 'available',
     connectionStatus: 'not joined',
   });
 });
 
-test('sets a player name only for its active claim and exposes the welcome card state', () => {
+test('stores initialized player variables only for the active claim', () => {
   const gameState = new GameState();
   gameState.startNewGame(codes);
   const claim = gameState.claimPlayerId('FISH1');
+  const variables = {
+    name: 'Ada Lovelace',
+    strength: 8,
+    speed: 4,
+    status: 'ready',
+  };
 
-  assert.equal(gameState.setPlayerName('FISH1', claim.playerToken, 'A name'), true);
+  assert.deepEqual(gameState.setPlayerVariables('FISH1', claim.playerToken, variables), {
+    name: '',
+    strength: 1,
+    speed: 1,
+    status: 'init',
+  });
+  assert.deepEqual(gameState.getPlayerVariables('FISH1'), variables);
   assert.equal(gameState.getDashboardState().players[0].cardState, 'welcome');
-  assert.equal(gameState.getDashboardState().players[0].playerName, 'A name');
-  assert.equal(gameState.setPlayerName('FISH1', 'wrong-token', 'Other'), false);
-  assert.equal(gameState.setPlayerName('FISH1', claim.playerToken, 'x'.repeat(81)), false);
-  assert.equal(gameState.getDashboardState().players[0].playerName, 'A name');
+  assert.equal(gameState.getDashboardState().players[0].playerName, 'Ada Lovelace');
+  assert.equal(gameState.setPlayerVariables('FISH1', 'wrong-token', variables), null);
+  assert.throws(() => gameState.setPlayerVariables('FISH1', claim.playerToken, {
+    ...variables,
+    name: 'x'.repeat(81),
+  }), /invalid value/);
+  assert.throws(() => gameState.setPlayerVariables('FISH1', claim.playerToken, {
+    ...variables,
+    strength: Number.NaN,
+  }), /invalid value/);
+  assert.throws(() => gameState.setPlayerVariables('FISH1', claim.playerToken, {
+    ...variables,
+    unsupported: true,
+  }), /unsupported field/);
+  assert.deepEqual(gameState.getPlayerVariables('FISH1'), variables);
+});
+
+test('persists and restores initialized player variables', () => {
+  const gameState = new GameState();
+  gameState.startNewGame(codes);
+  const claim = gameState.claimPlayerId('FISH1');
+  const variables = {
+    name: 'Ada',
+    strength: 12,
+    speed: 7,
+    status: 'in-game',
+  };
+  gameState.setPlayerVariables('FISH1', claim.playerToken, variables);
+
+  const savedPlayer = gameState.getPersistentState().players[0];
+  assert.equal(savedPlayer.cardState, 'welcome');
+  assert.deepEqual(savedPlayer.variables, variables);
+
+  const restored = new GameState();
+  restored.restorePersistentState(gameState.getPersistentState());
+  assert.deepEqual(restored.getPlayerVariables('FISH1'), variables);
+  assert.deepEqual(restored.getDashboardState().players[0], {
+    playerId: 'FISH1',
+    color: null,
+    cardState: 'welcome',
+    playerName: 'Ada',
+    status: 'joined',
+    connectionStatus: 'disconnected',
+  });
 });
 
 test('disconnecting retains the claim and stale socket disconnects do not override reconnects', () => {
@@ -218,7 +270,7 @@ test('reset preserves player IDs but invalidates player claims and tokens', () =
     playerId: 'FISH1',
     color: '#ABCDEF',
     cardState: 'available',
-    playerName: '',
+    playerName: 'nobody',
     status: 'available',
     connectionStatus: 'not joined',
   });

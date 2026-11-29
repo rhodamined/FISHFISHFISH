@@ -66,8 +66,13 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
       : { ok: false, error: 'invalid_player_id' },
     markPlayerConnected: () => true,
     markPlayerDisconnected: () => true,
-    setPlayerName: (_playerId, _token, name) => typeof name === 'string' && name.length <= 80,
     getPersistentState: () => ({ version: 1, gameID: 'ABC123', players: [] }),
+    getPlayerVariables: () => ({
+      name: 'nobody',
+      strength: 1,
+      speed: 1,
+      status: 'init',
+    }),
     getDashboardState: () => ({
       gameID: 'ABC123',
       players: [{
@@ -97,6 +102,12 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
     gameID: 'ABC123',
     playerId: 'FISH1',
     playerToken: 'player-1',
+    variables: {
+      name: 'nobody',
+      strength: 1,
+      speed: 1,
+      status: 'init',
+    },
   });
   assert.equal(socket.rooms.has('player:FISH1'), true);
   assert.deepEqual(emittedByServer.at(-1), {
@@ -121,7 +132,7 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
   assert.equal(socket.rooms.has('player:FISH1'), true);
 });
 
-test('only the joined player can send live name updates to the dashboard', async () => {
+test('only the joined player can persist and broadcast initialized variables', async () => {
   let onConnection;
   const broadcasts = [];
   const io = {
@@ -134,29 +145,85 @@ test('only the joined player can send live name updates to the dashboard', async
   const gameState = new GameState();
   gameState.startNewGame(['FISH1', 'FISH2']);
   const socket = new TestSocket();
-  registerHandlers(io, gameState);
+  const savedStates = [];
+  registerHandlers(io, gameState, undefined, async (state) => {
+    savedStates.push(state);
+  });
   onConnection(socket);
 
   let response;
-  await socket.handlers.get('player:name:update')({ name: 'Unauthenticated' }, (result) => {
+  const variables = {
+    name: 'Ada Lovelace',
+    strength: 3,
+    speed: 5,
+    status: 'ready',
+  };
+  await socket.handlers.get('player:variables:update')({ variables }, (result) => {
     response = result;
   });
   assert.deepEqual(response, { ok: false, error: 'not_joined' });
 
   await socket.handlers.get('game:join')({ playerId: 'FISH1' }, () => {});
-  await socket.handlers.get('player:name:update')({ name: 'Ada Lovelace' }, (result) => {
+  await socket.handlers.get('player:variables:update')({ variables }, (result) => {
     response = result;
   });
   assert.deepEqual(response, { ok: true });
+  assert.deepEqual(gameState.getPlayerVariables('FISH1'), variables);
   assert.equal(gameState.getDashboardState().players[0].playerName, 'Ada Lovelace');
+  assert.deepEqual(savedStates.at(-1).players[0].variables, variables);
   assert.equal(broadcasts.at(-1).room, 'dashboard:admins');
   assert.equal(broadcasts.at(-1).event, 'dashboard:state');
 
-  await socket.handlers.get('player:name:update')({ name: 'x'.repeat(81) }, (result) => {
+  await socket.handlers.get('player:variables:update')({
+    variables: { ...variables, name: 'x'.repeat(81) },
+  }, (result) => {
     response = result;
   });
-  assert.deepEqual(response, { ok: false, error: 'invalid_name' });
+  assert.deepEqual(response, { ok: false, error: 'invalid_player_variables' });
   assert.equal(gameState.getDashboardState().players[0].playerName, 'Ada Lovelace');
+});
+
+test('restores player variables when the JSON-state save fails', async () => {
+  let onConnection;
+  const broadcasts = [];
+  const io = {
+    on: (_event, handler) => { onConnection = handler; },
+    to: (room) => ({
+      emit: (event, payload) => broadcasts.push({ room, event, payload }),
+    }),
+  };
+  const GameState = require('./classes/game_state');
+  const gameState = new GameState();
+  gameState.startNewGame(['FISH1']);
+  const socket = new TestSocket();
+  let saveCount = 0;
+  registerHandlers(io, gameState, undefined, async () => {
+    saveCount += 1;
+    if (saveCount > 1) throw new Error('disk unavailable');
+  });
+  onConnection(socket);
+  await socket.handlers.get('game:join')({ playerId: 'FISH1' }, () => {});
+  const broadcastCountAfterJoin = broadcasts.length;
+
+  let response;
+  await socket.handlers.get('player:variables:update')({
+    variables: {
+      name: 'Unsaved',
+      strength: 2,
+      speed: 3,
+      status: 'ready',
+    },
+  }, (result) => {
+    response = result;
+  });
+  assert.deepEqual(response, { ok: false, error: 'state_save_failed' });
+  assert.deepEqual(gameState.getPlayerVariables('FISH1'), {
+    name: '',
+    strength: 1,
+    speed: 1,
+    status: 'init',
+  });
+  assert.equal(broadcasts.length, broadcastCountAfterJoin);
 });
 
 test('prevents one socket from joining a second Player ID', async () => {
@@ -177,6 +244,12 @@ test('prevents one socket from joining a second Player ID', async () => {
     markPlayerConnected: () => true,
     markPlayerDisconnected: () => true,
     getPersistentState: () => ({ version: 1, gameID: 'ABC123', players: [] }),
+    getPlayerVariables: () => ({
+      name: 'nobody',
+      strength: 1,
+      speed: 1,
+      status: 'init',
+    }),
     getDashboardState: () => ({ gameID: 'ABC123', players: [] }),
   };
   const socket = new TestSocket();
@@ -412,7 +485,10 @@ test('authenticated new-game resets claims and notifies players', async () => {
   const playerSocket = new TestSocket();
   const adminSocket = new TestSocket();
   const refreshedCodes = Array.from({ length: 11 }, (_, index) => `NEW${index + 1}`);
-  registerHandlers(io, gameState, async () => refreshedCodes);
+  const savedStates = [];
+  registerHandlers(io, gameState, async () => refreshedCodes, async (state) => {
+    savedStates.push(state);
+  });
   onConnection(playerSocket);
   onConnection(adminSocket);
 
@@ -432,6 +508,14 @@ test('authenticated new-game resets claims and notifies players', async () => {
   assert.equal(response.state.players[0].connectionStatus, 'not joined');
   assert.equal(response.state.players.length, 11);
   assert.equal(response.state.players[0].playerId, 'NEW1');
+  assert.equal(savedStates[0].players[0].cardState, 'welcome');
+  assert.equal(savedStates.at(-1).players[0].cardState, 'available');
+  assert.deepEqual(savedStates.at(-1).players[0].variables, {
+    name: 'nobody',
+    strength: 1,
+    speed: 1,
+    status: 'init',
+  });
   assert.deepEqual(roomNotifications, [{
     room: 'player:FISH1',
     event: 'game:reset',
@@ -526,7 +610,7 @@ test('marks a reconnect disconnected when saving its claim fails', async () => {
     playerId: 'FISH1',
     color: null,
     cardState: 'welcome',
-    playerName: '',
+    playerName: 'nobody',
     status: 'joined',
     connectionStatus: 'disconnected',
   });

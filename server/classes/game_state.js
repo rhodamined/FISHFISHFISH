@@ -1,6 +1,13 @@
 const { randomInt, randomUUID } = require('node:crypto');
 
 const GAME_ID_CHARACTERS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const PLAYER_CARD_STATES = new Set(['available', 'welcome']);
+const DEFAULT_PLAYER_VARIABLES = Object.freeze({
+  name: 'nobody',
+  strength: 1,
+  speed: 1,
+  status: 'init',
+});
 
 class GameState {
   constructor() {
@@ -15,7 +22,14 @@ class GameState {
     const gameID = this.createGameID();
     this.players = new Map(normalizedPlayers.map(({ playerId, color }) => [
       playerId,
-      { color, name: '', playerToken: null, socketId: null, connected: false },
+      {
+        color,
+        cardState: 'available',
+        variables: { ...DEFAULT_PLAYER_VARIABLES },
+        playerToken: null,
+        socketId: null,
+        connected: false,
+      },
     ]));
     this.gameID = gameID;
     return gameID;
@@ -40,6 +54,17 @@ class GameState {
         && (typeof player.playerToken !== 'string' || player.playerToken.length === 0)) {
         throw new Error(`Saved player ${index + 1} has an invalid player token.`);
       }
+      const cardState = player.cardState
+        ?? (player.playerToken ? 'welcome' : 'available');
+      if (!PLAYER_CARD_STATES.has(cardState)
+        || cardState !== (player.playerToken ? 'welcome' : 'available')) {
+        throw new Error(`Saved player ${index + 1} has an invalid card state.`);
+      }
+      try {
+        this.normalizePlayerVariables(player.variables);
+      } catch (error) {
+        throw new Error(`Saved player ${index + 1} has invalid player variables.`, { cause: error });
+      }
       return player;
     }));
 
@@ -48,7 +73,9 @@ class GameState {
       {
         playerToken: state.players[index].playerToken,
         color,
-        name: '',
+        cardState: state.players[index].cardState
+          ?? (state.players[index].playerToken ? 'welcome' : 'available'),
+        variables: this.normalizePlayerVariables(state.players[index].variables),
         socketId: null,
         connected: false,
       },
@@ -64,6 +91,8 @@ class GameState {
       players: Array.from(this.players, ([playerId, player]) => ({
         playerId,
         color: player.color,
+        cardState: player.cardState,
+        variables: { ...player.variables },
         playerToken: player.playerToken,
       })),
     };
@@ -149,6 +178,8 @@ class GameState {
     const newlyClaimed = !player.playerToken;
     const token = player.playerToken || randomUUID();
     player.playerToken = token;
+    player.cardState = 'welcome';
+    if (newlyClaimed) player.variables.name = '';
     return {
       ok: true,
       playerId,
@@ -183,15 +214,59 @@ class GameState {
     return true;
   }
 
-  setPlayerName(playerId, playerToken, name) {
+  normalizePlayerVariables(variables) {
+    if (variables === undefined || variables === null) {
+      return { ...DEFAULT_PLAYER_VARIABLES };
+    }
+    if (!variables || typeof variables !== 'object' || Array.isArray(variables)) {
+      throw new Error('Player variables must be an object.');
+    }
+    if (Object.keys(variables).some((key) => !Object.hasOwn(DEFAULT_PLAYER_VARIABLES, key))) {
+      throw new Error('Player variables contain an unsupported field.');
+    }
+
+    const normalized = {};
+    for (const [key, defaultValue] of Object.entries(DEFAULT_PLAYER_VARIABLES)) {
+      const value = variables[key] ?? defaultValue;
+      if (typeof value !== typeof defaultValue
+        || (typeof value === 'number' && !Number.isFinite(value))
+        || (typeof value === 'string' && value.length > 80)) {
+        throw new Error(`Player variable ${key} has an invalid value.`);
+      }
+      normalized[key] = value;
+    }
+
+    return normalized;
+  }
+
+  setPlayerVariables(playerId, playerToken, variables) {
     playerId = this.findPlayerId(playerId);
-    if (!playerId || typeof name !== 'string' || name.length > 80) return false;
+    if (!playerId) return null;
+
+    const player = this.players.get(playerId);
+    if (!playerToken || player.playerToken !== playerToken) return null;
+
+    const previousVariables = { ...player.variables };
+    player.variables = this.normalizePlayerVariables(variables);
+    return previousVariables;
+  }
+
+  restorePlayerVariables(playerId, playerToken, variables) {
+    playerId = this.findPlayerId(playerId);
+    if (!playerId) return false;
 
     const player = this.players.get(playerId);
     if (!playerToken || player.playerToken !== playerToken) return false;
 
-    player.name = name;
+    player.variables = this.normalizePlayerVariables(variables);
     return true;
+  }
+
+  getPlayerVariables(playerId) {
+    playerId = this.findPlayerId(playerId);
+    if (!playerId) return null;
+
+    return { ...this.players.get(playerId).variables };
   }
 
   releasePlayerClaim(playerId, playerToken, socketId) {
@@ -203,6 +278,8 @@ class GameState {
       || (player.socketId !== null && player.socketId !== socketId)) return false;
 
     player.playerToken = null;
+    player.cardState = 'available';
+    player.variables = { ...DEFAULT_PLAYER_VARIABLES };
     player.socketId = null;
     player.connected = false;
     return true;
@@ -214,7 +291,8 @@ class GameState {
       const { color } = this.players.get(playerId);
       this.players.set(playerId, {
         color,
-        name: '',
+        cardState: 'available',
+        variables: { ...DEFAULT_PLAYER_VARIABLES },
         playerToken: null,
         socketId: null,
         connected: false,
@@ -229,8 +307,8 @@ class GameState {
       players: Array.from(this.players, ([playerId, player]) => ({
         playerId,
         color: player.color,
-        cardState: player.playerToken ? 'welcome' : 'available',
-        playerName: player.name,
+        cardState: player.cardState,
+        playerName: player.variables.name,
         status: player.playerToken ? 'joined' : 'available',
         connectionStatus: !player.playerToken
           ? 'not joined'

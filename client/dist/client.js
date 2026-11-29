@@ -48,6 +48,35 @@
     window.SugarCube.Engine.restart();
   };
 
+  const getPlayerVariables = () => {
+    const variables = window.SugarCube?.State?.variables;
+    if (!variables) return null;
+
+    return {
+      name: variables.name,
+      strength: variables.strength,
+      speed: variables.speed,
+      status: variables.status,
+    };
+  };
+
+  const syncPlayerVariables = () => {
+    const variables = getPlayerVariables();
+    if (!variables || !socket.connected || !joinedPlayerId || !playerToken) return;
+
+    socket.emit('player:variables:update', { variables });
+  };
+
+  const restorePlayerVariables = (variables) => {
+    if (!variables || typeof variables !== 'object' || Array.isArray(variables)) return;
+    Object.assign(window.SugarCube.State.variables, {
+      name: variables.name,
+      strength: variables.strength,
+      speed: variables.speed,
+      status: variables.status,
+    });
+  };
+
   // Ask the server to validate a code and join its matching player room.
   const joinGame = (playerId) => {
     setJoinStatus('Checking Player ID...');
@@ -97,13 +126,10 @@
         });
         localStorage.setItem(gameIdStorageKey, response.gameID);
       }
-      if (!payload.playerToken) window.SugarCube.State.variables.name = '';
       sessionStorage.setItem('fishfishfish.playerId', joinedPlayerId);
       sessionStorage.removeItem('fishfishfish.gameCode');
       sessionStorage.setItem('fishfishfish.playerToken', playerToken);
-      socket.emit('player:name:update', {
-        name: window.SugarCube.State.variables.name || '',
-      });
+      restorePlayerVariables(response.variables);
       setJoinStatus(`Joined as player ${response.playerId}.`);
       window.SugarCube.Engine.play('01-Fish-001');
       const nameInput = document.querySelector('#player-name');
@@ -120,10 +146,12 @@
       confirmation.classList.toggle('is-visible', name.trim().length > 3);
     }
     window.SugarCube.State.variables.name = name;
-    if (socket.connected && joinedPlayerId && playerToken) {
-      socket.emit('player:name:update', { name });
-    }
+    syncPlayerVariables();
   });
+
+  if (window.jQuery) {
+    window.jQuery(document).on(':passageend', syncPlayerVariables);
+  }
 
   // Show the pending state while Socket.IO establishes or restores a connection.
   socket.on('connect', () => {
@@ -201,5 +229,5 @@
     joinGame(playerId);
   });
 
-  window.FishGame = Object.freeze({ socket });
+  window.FishGame = Object.freeze({ socket, syncPlayerVariables });
 })();
