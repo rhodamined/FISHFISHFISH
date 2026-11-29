@@ -10,12 +10,12 @@ class GameState {
   }
 
   // Start a game only after validating its full player-ID list.
-  startNewGame(playerIds) {
-    const normalizedPlayerIds = this.normalizePlayerIds(playerIds);
+  startNewGame(players) {
+    const normalizedPlayers = this.normalizePlayers(players);
     const gameID = this.createGameID();
-    this.players = new Map(normalizedPlayerIds.map((playerId) => [
+    this.players = new Map(normalizedPlayers.map(({ playerId, color }) => [
       playerId,
-      { playerToken: null, socketId: null, connected: false },
+      { color, playerToken: null, socketId: null, connected: false },
     ]));
     this.gameID = gameID;
     return gameID;
@@ -32,7 +32,7 @@ class GameState {
       throw new Error('Saved game state must contain at least one Player ID.');
     }
 
-    const playerIds = this.normalizePlayerIds(state.players.map((player, index) => {
+    const normalizedPlayers = this.normalizePlayers(state.players.map((player, index) => {
       if (!player || typeof player !== 'object' || Array.isArray(player)) {
         throw new Error(`Saved player ${index + 1} must be an object.`);
       }
@@ -40,13 +40,14 @@ class GameState {
         && (typeof player.playerToken !== 'string' || player.playerToken.length === 0)) {
         throw new Error(`Saved player ${index + 1} has an invalid player token.`);
       }
-      return player.playerId;
+      return player;
     }));
 
-    this.players = new Map(playerIds.map((playerId, index) => [
+    this.players = new Map(normalizedPlayers.map(({ playerId, color }, index) => [
       playerId,
       {
         playerToken: state.players[index].playerToken,
+        color,
         socketId: null,
         connected: false,
       },
@@ -61,6 +62,7 @@ class GameState {
       gameID: this.gameID,
       players: Array.from(this.players, ([playerId, player]) => ({
         playerId,
+        color: player.color,
         playerToken: player.playerToken,
       })),
     };
@@ -84,23 +86,42 @@ class GameState {
 
   // Validate and normalize a spreadsheet result without changing active game state.
   normalizePlayerIds(playerIds) {
-    if (!Array.isArray(playerIds) || playerIds.length === 0) {
+    return this.normalizePlayers(playerIds).map(({ playerId }) => playerId);
+  }
+
+  normalizePlayers(players) {
+    if (!Array.isArray(players) || players.length === 0) {
       throw new Error('Google Sheets must provide at least one player ID.');
     }
 
-    const normalizedPlayerIds = playerIds.map((playerId, index) => {
+    const normalizedPlayers = players.map((player, index) => {
+      const playerId = typeof player === 'string' ? player : player?.playerId;
       if (typeof playerId !== 'string' || playerId.trim() === '') {
         throw new Error(`Player ID ${index + 1} must be a non-empty string.`);
       }
 
-      return playerId.trim().toUpperCase();
+      const colorValue = typeof player === 'string' ? null : player.color;
+      let color = null;
+      if (colorValue !== null && colorValue !== undefined && colorValue !== '') {
+        if (typeof colorValue !== 'string') {
+          throw new Error(`Player ${index + 1} color must be a hexadecimal color code.`);
+        }
+        const hex = colorValue.trim().replace(/^#/, '');
+        if (!/^(?:[0-9A-F]{3,4}|[0-9A-F]{6}|[0-9A-F]{8})$/i.test(hex)) {
+          throw new Error(`Player ${index + 1} has an invalid hexadecimal color code.`);
+        }
+        color = `#${hex.toUpperCase()}`;
+      }
+
+      return { playerId: playerId.trim().toUpperCase(), color };
     });
 
-    if (new Set(normalizedPlayerIds).size !== normalizedPlayerIds.length) {
+    const playerIds = normalizedPlayers.map(({ playerId }) => playerId);
+    if (new Set(playerIds).size !== playerIds.length) {
       throw new Error('Google Sheets must provide unique player IDs.');
     }
 
-    return normalizedPlayerIds;
+    return normalizedPlayers;
   }
 
   // Return the canonical player ID for a submitted code, or null if unknown.
@@ -178,7 +199,9 @@ class GameState {
   // Clear all player claims and connection states while retaining spreadsheet codes.
   resetGame() {
     for (const playerId of this.players.keys()) {
+      const { color } = this.players.get(playerId);
       this.players.set(playerId, {
+        color,
         playerToken: null,
         socketId: null,
         connected: false,
@@ -192,6 +215,7 @@ class GameState {
       gameID: this.gameID,
       players: Array.from(this.players, ([playerId, player]) => ({
         playerId,
+        color: player.color,
         status: player.playerToken ? 'joined' : 'available',
         connectionStatus: !player.playerToken
           ? 'not joined'

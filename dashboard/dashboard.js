@@ -28,6 +28,7 @@
       const playerId = document.createElement('strong');
       playerId.className = 'player-id';
       playerId.textContent = player.playerId.toUpperCase();
+      if (player.color) playerId.style.color = player.color;
 
       const joinPlayer = document.createElement('span');
       joinPlayer.className = 'instruction-text';

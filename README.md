@@ -56,12 +56,13 @@ DASHBOARD_PASSWORD=jasper
 Keep the credentials JSON in the root `keys/` directory. Do not commit
 credentials or `.env` files.
 
-At startup, the server reads non-empty player IDs from the first worksheet's
-column B, starting at `B2` and continuing to the end of the worksheet. It
-trims whitespace, normalizes IDs to uppercase, and requires IDs to be
-unique. If Sheets cannot be read or the data is invalid, the server reports
-an error and does not start. The loader reads the whole column so more Player
-IDs can be added without changing the server's data-loading logic.
+At startup, the server reads non-empty player IDs from column B, starting at
+`B2`, and their optional color hex codes from column C on the same rows
+(`C2`, `C3`, and so on). Player IDs are trimmed, normalized to uppercase, and
+must be unique. Colors may be written with or without a leading `#`; valid
+CSS hex lengths (3, 4, 6, or 8 digits) are accepted. A blank color leaves the
+Player ID in the default text color. Invalid colors cause the server to report
+an error rather than apply an unexpected style.
 
 ## Build and run
 

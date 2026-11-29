@@ -10,7 +10,7 @@ const dotenv = require('dotenv');
 dotenv.config();
 const FISH_SHEETID = process.env.FISH_SHEETID;
 
-// Read non-empty player IDs from row 2 onward in column B of the first worksheet.
+// Read player IDs and optional color hex codes from columns B and C, starting at row 2.
 async function readPlayerIdsFromGSheet() {
   if (!FISH_SHEETID) {
     throw new Error('FISH_SHEETID must be configured before reading player IDs from Google Sheets.');
@@ -20,21 +20,28 @@ async function readPlayerIdsFromGSheet() {
   const doc = new GoogleSpreadsheet(FISH_SHEETID, serviceAccountAuth); // pass in the access token
 
   await doc.loadInfo(); // loads document properties and worksheets
-  const sheet = doc.sheetsByIndex[0]; // or use `doc.sheetsById[id]` or `doc.sheetsByTitle[title]`
+
+
+  const sheet = doc.sheetsByIndex[0];
   if (!sheet) {
     throw new Error('The configured Google spreadsheet does not contain a worksheet.');
   }
 
-  await sheet.loadCells(`B2:B${sheet.rowCount}`);
-  const playerIds = Array.from({ length: Math.max(0, sheet.rowCount - 1) }, (_, index) => {
-    const cell = sheet.getCell(index + 1, 1);
-    const value = cell.formattedValue ?? cell.value;
-    return typeof value === 'string' || typeof value === 'number'
-      ? String(value).trim()
+  await sheet.loadCells(`B2:C${sheet.rowCount}`);
+  return Array.from({ length: Math.max(0, sheet.rowCount - 1) }, (_, index) => {
+    const row = index + 1;
+    const playerIdCell = sheet.getCell(row, 1);
+    const colorCell = sheet.getCell(row, 2);
+    const playerIdValue = playerIdCell.formattedValue ?? playerIdCell.value;
+    const colorValue = colorCell.formattedValue ?? colorCell.value;
+    const playerId = typeof playerIdValue === 'string' || typeof playerIdValue === 'number'
+      ? String(playerIdValue).trim()
       : '';
-  }).filter(Boolean);
+    const color = typeof colorValue === 'string' ? colorValue.trim() : '';
+    console.log(color);
 
-  return playerIds;
+    return playerId ? { playerId, color: color || null } : null;
+  }).filter(Boolean);
 }
 
 

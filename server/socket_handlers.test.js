@@ -378,6 +378,7 @@ test('marks a reconnect disconnected when saving its claim fails', async () => {
   assert.equal(socket.rooms.has('player:FISH1'), false);
   assert.deepEqual(gameState.getDashboardState().players[0], {
     playerId: 'FISH1',
+    color: null,
     status: 'joined',
     connectionStatus: 'disconnected',
   });

@@ -34,6 +34,41 @@ test('accepts a growing list of valid player IDs', () => {
   assert.equal(gameState.findPlayerId('fish11'), 'FISH11');
 });
 
+test('associates validated color hex codes with player IDs and persists them', () => {
+  const gameState = new GameState();
+  gameState.startNewGame([
+    { playerId: 'fish1', color: '#aBc' },
+    { playerId: 'fish2', color: '112233' },
+  ]);
+
+  assert.deepEqual(gameState.getDashboardState().players.map(({ playerId, color }) => ({
+    playerId,
+    color,
+  })), [
+    { playerId: 'FISH1', color: '#ABC' },
+    { playerId: 'FISH2', color: '#112233' },
+  ]);
+  assert.deepEqual(gameState.getPersistentState().players.map(({ playerId, color }) => ({
+    playerId,
+    color,
+  })), [
+    { playerId: 'FISH1', color: '#ABC' },
+    { playerId: 'FISH2', color: '#112233' },
+  ]);
+});
+
+test('rejects invalid player color codes without replacing the active game', () => {
+  const gameState = new GameState();
+  gameState.startNewGame(codes);
+  const gameID = gameState.gameID;
+
+  assert.throws(() => gameState.startNewGame([
+    { playerId: 'FISH1', color: 'red' },
+  ]), /invalid hexadecimal color/);
+  assert.equal(gameState.gameID, gameID);
+  assert.equal(gameState.findPlayerId('FISH1'), 'FISH1');
+});
+
 test('generates a different game ID when starting a new game', () => {
   const gameState = new GameState();
   gameState.startNewGame(codes);
@@ -47,7 +82,10 @@ test('generates a different game ID when starting a new game', () => {
 
 test('restores persisted game state with claims disconnected and preserves its Game ID', () => {
   const original = new GameState();
-  original.startNewGame(codes);
+  original.startNewGame(codes.map((playerId, index) => ({
+    playerId,
+    color: index === 0 ? '#123456' : null,
+  })));
   const claim = original.claimPlayerId('FISH1');
   original.markPlayerConnected('FISH1', claim.playerToken, 'socket-1');
   const savedState = original.getPersistentState();
@@ -56,8 +94,10 @@ test('restores persisted game state with claims disconnected and preserves its G
   restored.restorePersistentState(savedState);
 
   assert.equal(restored.gameID, original.gameID);
+  assert.equal(restored.getDashboardState().players[0].color, '#123456');
   assert.deepEqual(restored.getDashboardState().players[0], {
     playerId: 'FISH1',
+    color: '#123456',
     status: 'joined',
     connectionStatus: 'disconnected',
   });
@@ -83,6 +123,17 @@ test('rejects invalid persisted game state', () => {
   }), /unique/);
 });
 
+test('restores previous saved states without color fields', () => {
+  const gameState = new GameState();
+  gameState.restorePersistentState({
+    version: 1,
+    gameID: 'ABC123',
+    players: [{ playerId: 'FISH1', playerToken: null }],
+  });
+
+  assert.equal(gameState.getDashboardState().players[0].color, null);
+});
+
 test('allows one player token per ID and reports dashboard status', () => {
   const gameState = new GameState();
   gameState.startNewGame(codes);
@@ -103,11 +154,13 @@ test('allows one player token per ID and reports dashboard status', () => {
   assert.equal(dashboardState.gameID, gameState.gameID);
   assert.deepEqual(dashboardState.players[0], {
     playerId: 'FISH1',
+    color: null,
     status: 'joined',
     connectionStatus: 'disconnected',
   });
   assert.deepEqual(dashboardState.players[1], {
     playerId: 'FISH2',
+    color: null,
     status: 'available',
     connectionStatus: 'not joined',
   });
@@ -131,15 +184,20 @@ test('disconnecting retains the claim and stale socket disconnects do not overri
 
 test('reset preserves player IDs but invalidates player claims and tokens', () => {
   const gameState = new GameState();
-  gameState.startNewGame(codes);
+  gameState.startNewGame(codes.map((playerId, index) => ({
+    playerId,
+    color: index === 0 ? '#ABCDEF' : null,
+  })));
   const claim = gameState.claimPlayerId('FISH1');
   gameState.markPlayerConnected('FISH1', claim.playerToken, 'socket-1');
 
   gameState.resetGame();
 
   assert.equal(gameState.findPlayerId('FISH1'), 'FISH1');
+  assert.equal(gameState.getDashboardState().players[0].color, '#ABCDEF');
   assert.deepEqual(gameState.getDashboardState().players[0], {
     playerId: 'FISH1',
+    color: '#ABCDEF',
     status: 'available',
     connectionStatus: 'not joined',
   });

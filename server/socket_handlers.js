@@ -69,7 +69,7 @@ function registerSocketHandlers(io, gameState, readPlayerIdsFromGSheet, saveGame
       gameResetInProgress = true;
       let refreshedPlayerIds;
       try {
-        refreshedPlayerIds = gameState.normalizePlayerIds(
+        refreshedPlayerIds = gameState.normalizePlayers(
           await readPlayerIdsFromGSheet(),
         );
       } catch (error) {
