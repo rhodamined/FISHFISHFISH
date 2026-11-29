@@ -69,6 +69,11 @@ only, or hidden. The selection is saved in `server/data/config.json`, created
 with the default `full` mode when the server first starts. It is shared by
 dashboard sessions and restored on subsequent server starts.
 
+Player card states, connection statuses, and their transitions are documented
+in the [Player Card State Catalog](./docs/player-card-state-catalog.md).
+Whenever you add or change a player state, card appearance, or interaction,
+update that table in the same change.
+
 ## Build and run
 
 Build the Tweego story, then start the server:
