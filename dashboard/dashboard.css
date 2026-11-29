@@ -44,6 +44,40 @@ body {
   font-size: 0.9rem;
 }
 
+.socket-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.socket-status::before {
+  width: 0.65rem;
+  height: 0.65rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #d7a747;
+  content: "";
+}
+
+.socket-status.is-connected {
+  color: #b7d8c0;
+}
+
+.socket-status.is-connected::before {
+  background: #51a477;
+}
+
+.socket-status.is-disconnected {
+  color: #f0c47c;
+}
+
+.socket-status.is-disconnected::before {
+  background: #d7a747;
+}
+
 .dashboard-controls input,
 .dashboard-controls button {
   min-height: 2.5rem;

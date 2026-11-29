@@ -3,6 +3,7 @@
   const loginForm = document.querySelector('#dashboard-login-form');
   const passwordInput = loginForm.elements.namedItem('password');
   const authStatus = document.querySelector('#dashboard-auth-status');
+  const socketStatus = document.querySelector('#socket-status');
   const newGameButton = document.querySelector('#new-game-button');
   const gameIdInfo = document.querySelector('#game-id-info');
   const gameIdDisplay = document.querySelector('#game-id');
@@ -54,6 +55,8 @@
   };
 
   if (typeof window.io !== 'function') {
+    socketStatus.textContent = 'SOCKET.IO UNAVAILABLE';
+    socketStatus.className = 'socket-status is-disconnected';
     authStatus.textContent = 'Unable to load the dashboard connection.';
     return;
   }
@@ -121,6 +124,8 @@
 
   // Reauthenticate after automatic Socket.IO reconnection before subscribing again.
   socket.on('connect', () => {
+    socketStatus.textContent = 'CONNECTED TO SERVER';
+    socketStatus.className = 'socket-status is-connected';
     if (dashboardPassword) authenticate(dashboardPassword);
     else {
       loginForm.hidden = false;
@@ -131,9 +136,15 @@
   // Update every card when the server sends an initial snapshot or a join/reset update.
   socket.on('dashboard:state', renderGames);
   socket.on('disconnect', () => {
+    socketStatus.textContent = 'RECONNECTING TO SERVER';
+    socketStatus.className = 'socket-status is-connecting';
     authenticated = false;
     newGameButton.disabled = true;
     gameIdInfo.hidden = true;
     authStatus.textContent = 'Disconnected - reconnecting...';
+  });
+  socket.on('connect_error', () => {
+    socketStatus.textContent = 'SERVER CONNECTION FAILED';
+    socketStatus.className = 'socket-status is-disconnected';
   });
 })();
