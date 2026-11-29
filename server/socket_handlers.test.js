@@ -2,6 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const registerSocketHandlers = require('./socket_handlers');
 
+const registerHandlers = (io, gameState, readPlayerIds, saveState = async () => {}) => (
+  registerSocketHandlers(io, gameState, readPlayerIds, saveState)
+);
+
 class TestSocket {
   constructor() {
     this.id = 'test-socket';
@@ -48,6 +52,7 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
       : { ok: false, error: 'invalid_player_id' },
     markPlayerConnected: () => true,
     markPlayerDisconnected: () => true,
+    getPersistentState: () => ({ version: 1, gameID: 'ABC123', players: [] }),
     getDashboardState: () => ({
       gameID: 'ABC123',
       players: [{ playerId: 'FISH1', status: 'joined', connectionStatus: 'connected' }],
@@ -55,7 +60,7 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
   };
   const socket = new TestSocket();
 
-  registerSocketHandlers(io, gameState);
+  registerHandlers(io, gameState);
   onConnection(socket);
   assert.deepEqual(socket.emitted[0], {
     event: 'server:ready',
@@ -106,11 +111,12 @@ test('prevents one socket from joining a second Player ID', async () => {
     }),
     markPlayerConnected: () => true,
     markPlayerDisconnected: () => true,
+    getPersistentState: () => ({ version: 1, gameID: 'ABC123', players: [] }),
     getDashboardState: () => ({ gameID: 'ABC123', players: [] }),
   };
   const socket = new TestSocket();
 
-  registerSocketHandlers(io, gameState);
+  registerHandlers(io, gameState);
   onConnection(socket);
   const join = socket.handlers.get('game:join');
 
@@ -134,7 +140,7 @@ test('rejects a second socket trying to claim an occupied Player ID', async () =
   };
   const gameState = new GameState();
   gameState.startNewGame(Array.from({ length: 10 }, (_, index) => `FISH${index + 1}`));
-  registerSocketHandlers(io, gameState);
+  registerHandlers(io, gameState);
 
   const firstSocket = new TestSocket();
   const secondSocket = new TestSocket();
@@ -171,7 +177,7 @@ test('sends a dashboard snapshot to dashboard subscribers', async () => {
   };
   const socket = new TestSocket();
 
-  registerSocketHandlers(io, gameState);
+  registerHandlers(io, gameState);
   onConnection(socket);
   await socket.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
   socket.handlers.get('dashboard:subscribe')();
@@ -192,7 +198,7 @@ test('updates authenticated dashboard room on join and disconnect', async () => 
   const gameState = new GameState();
   gameState.startNewGame(Array.from({ length: 10 }, (_, index) => `FISH${index + 1}`));
   const socket = new TestSocket();
-  registerSocketHandlers(io, gameState);
+  registerHandlers(io, gameState);
   onConnection(socket);
 
   let response;
@@ -220,7 +226,7 @@ test('requires dashboard authentication to subscribe or start a new game', async
   const gameState = new GameState();
   gameState.startNewGame(Array.from({ length: 10 }, (_, index) => `FISH${index + 1}`));
   const socket = new TestSocket();
-  registerSocketHandlers(io, gameState);
+  registerHandlers(io, gameState);
   onConnection(socket);
 
   let response;
@@ -260,7 +266,7 @@ test('authenticated new-game resets claims and notifies players', async () => {
   const playerSocket = new TestSocket();
   const adminSocket = new TestSocket();
   const refreshedCodes = Array.from({ length: 11 }, (_, index) => `NEW${index + 1}`);
-  registerSocketHandlers(io, gameState, async () => refreshedCodes);
+  registerHandlers(io, gameState, async () => refreshedCodes);
   onConnection(playerSocket);
   onConnection(adminSocket);
 
@@ -289,6 +295,119 @@ test('authenticated new-game resets claims and notifies players', async () => {
   assert.equal(broadcasts.at(-1).event, 'dashboard:state');
 });
 
+test('does not replace the active game when saving a new game fails', async () => {
+  let onConnection;
+  const io = {
+    on: (_event, handler) => { onConnection = handler; },
+    to: () => ({ emit: () => {} }),
+    in: () => ({ socketsLeave: async () => {} }),
+  };
+  const GameState = require('./classes/game_state');
+  const gameState = new GameState();
+  gameState.startNewGame(['FISH1']);
+  const previousState = gameState.getPersistentState();
+  const adminSocket = new TestSocket();
+  registerHandlers(
+    io,
+    gameState,
+    async () => ['NEW1'],
+    async () => { throw new Error('disk unavailable'); },
+  );
+  onConnection(adminSocket);
+  await adminSocket.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
+
+  let response;
+  await adminSocket.handlers.get('game:new')((result) => {
+    response = result;
+  });
+
+  assert.deepEqual(response, { ok: false, error: 'reset_failed' });
+  assert.deepEqual(gameState.getPersistentState(), previousState);
+});
+
+test('releases a newly claimed Player ID when saving the claim fails', async () => {
+  let onConnection;
+  const io = {
+    on: (_event, handler) => { onConnection = handler; },
+    to: () => ({ emit: () => {} }),
+  };
+  const GameState = require('./classes/game_state');
+  const gameState = new GameState();
+  gameState.startNewGame(['FISH1']);
+  const socket = new TestSocket();
+  registerHandlers(io, gameState, undefined, async () => {
+    throw new Error('disk unavailable');
+  });
+  onConnection(socket);
+
+  let response;
+  await socket.handlers.get('game:join')({ playerId: 'FISH1' }, (result) => {
+    response = result;
+  });
+
+  assert.deepEqual(response, { ok: false, error: 'state_save_failed' });
+  assert.equal(socket.rooms.has('player:FISH1'), false);
+  assert.equal(gameState.getDashboardState().players[0].status, 'available');
+});
+
+test('marks a reconnect disconnected when saving its claim fails', async () => {
+  let onConnection;
+  const io = {
+    on: (_event, handler) => { onConnection = handler; },
+    to: () => ({ emit: () => {} }),
+  };
+  const GameState = require('./classes/game_state');
+  const gameState = new GameState();
+  gameState.startNewGame(['FISH1']);
+  gameState.restorePersistentState({
+    version: 1,
+    gameID: gameState.gameID,
+    players: [{ playerId: 'FISH1', playerToken: 'existing-token' }],
+  });
+  const socket = new TestSocket();
+  registerHandlers(io, gameState, undefined, async () => {
+    throw new Error('disk unavailable');
+  });
+  onConnection(socket);
+
+  await socket.handlers.get('game:join')({
+    playerId: 'FISH1',
+    playerToken: 'existing-token',
+  }, () => {});
+
+  assert.equal(socket.rooms.has('player:FISH1'), false);
+  assert.deepEqual(gameState.getDashboardState().players[0], {
+    playerId: 'FISH1',
+    status: 'joined',
+    connectionStatus: 'disconnected',
+  });
+});
+
+test('releases a new claim when joining its socket room fails', async () => {
+  let onConnection;
+  const io = {
+    on: (_event, handler) => { onConnection = handler; },
+    to: () => ({ emit: () => {} }),
+  };
+  const GameState = require('./classes/game_state');
+  const gameState = new GameState();
+  gameState.startNewGame(['FISH1']);
+  const socket = new TestSocket();
+  socket.join = async () => {
+    throw new Error('room unavailable');
+  };
+  registerHandlers(io, gameState);
+  onConnection(socket);
+
+  let response;
+  await socket.handlers.get('game:join')({ playerId: 'FISH1' }, (result) => {
+    response = result;
+  });
+
+  assert.deepEqual(response, { ok: false, error: 'join_failed' });
+  assert.equal(gameState.getDashboardState().players[0].status, 'available');
+});
+
 test('keeps the active game intact when refreshing codes fails', async () => {
   let onConnection;
   const roomNotifications = [];
@@ -303,7 +422,7 @@ test('keeps the active game intact when refreshing codes fails', async () => {
   const gameState = new GameState();
   gameState.startNewGame(Array.from({ length: 10 }, (_, index) => `FISH${index + 1}`));
   const adminSocket = new TestSocket();
-  registerSocketHandlers(io, gameState, async () => {
+  registerHandlers(io, gameState, async () => {
     throw new Error('Sheets unavailable');
   });
   onConnection(adminSocket);

@@ -8,6 +8,7 @@
 /data
 /keys/
 /server/keys/
+/server/data/
 save.json
 /archive
 

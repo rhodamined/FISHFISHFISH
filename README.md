@@ -221,15 +221,17 @@ If source changes are made on the droplet, commit or otherwise safely preserve
 them before deploying—the script intentionally refuses to pull over a dirty
 remote worktree.
 
-The server state is held in memory, so each PM2 restart clears current player
-claims and creates a new Game ID. This is a single-instance deployment; do
-not run multiple app instances without adding shared persistent state.
+The current game and Player ID claims are saved in
+`server/data/game-state.json`; PM2 restarts preserve them. This is a
+single-instance deployment; do not run multiple app instances without adding
+shared persistent state.
 
 ## Player join and reconnection
 
 Each game has a unique six-character alphanumeric **Game ID**, generated when
-the server starts and whenever a new game begins. This identifies the game
-session and is shown on the dashboard and in server logs.
+a game is first initialized and whenever a new game begins. The current ID is
+restored from the server save file after restarts, and is shown on the
+dashboard and in server logs.
 
 The spreadsheet values are **Player IDs**: they identify individual player
 slots within the current game. The player enters a Player ID in the story's
@@ -255,10 +257,13 @@ the client clears its saved Player ID/token and calls SugarCube's restart API,
 which returns the story to its start and reruns `StoryInit`. Starting a new
 game sends the new Game ID to connected players and triggers the same restart.
 
-The token is kept for the current browser tab session. This reconnect strategy
-and all game status are currently in-memory/session state, not durable
-identity or persistent storage. Restarting the server clears all claims and
-connection statuses; players must join again.
+The token is kept in the current browser tab's `sessionStorage` and on the
+server in `server/data/game-state.json`. On server restart, the player's claim
+and token remain valid, but the live socket connection starts disconnected;
+the browser can reconnect using its saved token. The save file is ignored by
+Git and should remain private because it contains player reconnect tokens.
+Back it up securely if preserving the current game across droplet replacement
+is important.
 
 ## Dashboard status
 
@@ -276,9 +281,9 @@ to connected dashboard clients.
 The dashboard requires the password `jasper` to subscribe to game state and
 start a new game. Set `DASHBOARD_PASSWORD` in the server environment to
 override it. A new game is started from the dashboard's **New game** button
-after a confirmation. The server notifies joined players, removes their
-sockets from player rooms, reloads and validates the Player IDs from Google
-Sheets, generates a new Game ID, and replaces the in-memory player list. This
+after a confirmation. The server reloads and validates the Player IDs from
+Google Sheets, generates a new Game ID, saves the new game state, notifies
+joined players, and replaces the previous saved state. This
 supports adding or changing IDs in the sheet between games. If the read or
 validation fails, the current game is left intact and the dashboard reports
 the refresh failure. Player clients clear their saved Player ID and token and
@@ -287,9 +292,9 @@ deploy behind HTTPS and change the default before exposing the app publicly.
 
 ## Current scope
 
-The Game ID, Player ID registry, and join status are held in memory. Google
-Sheets is read at startup and when a new game starts; the `writeStateToGSheet`
-helper is not wired into gameplay. Durable game sessions, persistent player identity,
-and game-specific events remain future work. As more game data is added, the
-Sheets reader and in-memory state can be extended to load and validate those
-fields as part of the same startup/new-game synchronization.
+The active Game ID, Player ID registry, and claim tokens are persisted to a
+server-side JSON file; live socket connection state remains in memory. Google
+Sheets is read when a game is first initialized and whenever a new game
+starts; the `writeStateToGSheet` helper is not wired into gameplay. More
+complex game data and database-backed multi-instance coordination remain
+future work.

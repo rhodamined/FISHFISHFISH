@@ -21,6 +21,51 @@ class GameState {
     return gameID;
   }
 
+  restorePersistentState(state) {
+    if (!state || typeof state !== 'object' || Array.isArray(state)) {
+      throw new Error('Saved game state must be an object.');
+    }
+    if (typeof state.gameID !== 'string' || !/^[A-Z0-9]{6}$/.test(state.gameID)) {
+      throw new Error('Saved game state contains an invalid Game ID.');
+    }
+    if (!Array.isArray(state.players) || state.players.length === 0) {
+      throw new Error('Saved game state must contain at least one Player ID.');
+    }
+
+    const playerIds = this.normalizePlayerIds(state.players.map((player, index) => {
+      if (!player || typeof player !== 'object' || Array.isArray(player)) {
+        throw new Error(`Saved player ${index + 1} must be an object.`);
+      }
+      if (player.playerToken !== null
+        && (typeof player.playerToken !== 'string' || player.playerToken.length === 0)) {
+        throw new Error(`Saved player ${index + 1} has an invalid player token.`);
+      }
+      return player.playerId;
+    }));
+
+    this.players = new Map(playerIds.map((playerId, index) => [
+      playerId,
+      {
+        playerToken: state.players[index].playerToken,
+        socketId: null,
+        connected: false,
+      },
+    ]));
+    this.gameID = state.gameID;
+    this.issuedGameIDs.add(state.gameID);
+  }
+
+  getPersistentState() {
+    return {
+      version: 1,
+      gameID: this.gameID,
+      players: Array.from(this.players, ([playerId, player]) => ({
+        playerId,
+        playerToken: player.playerToken,
+      })),
+    };
+  }
+
   createGameID() {
     if (this.issuedGameIDs.size >= GAME_ID_CHARACTERS.length ** 6) {
       throw new Error('Unable to generate a unique game ID.');
@@ -111,6 +156,20 @@ class GameState {
     const player = this.players.get(playerId);
     if (player.playerToken !== playerToken || player.socketId !== socketId) return false;
 
+    player.socketId = null;
+    player.connected = false;
+    return true;
+  }
+
+  releasePlayerClaim(playerId, playerToken, socketId) {
+    playerId = this.findPlayerId(playerId);
+    if (!playerId) return false;
+
+    const player = this.players.get(playerId);
+    if (player.playerToken !== playerToken
+      || (player.socketId !== null && player.socketId !== socketId)) return false;
+
+    player.playerToken = null;
     player.socketId = null;
     player.connected = false;
     return true;

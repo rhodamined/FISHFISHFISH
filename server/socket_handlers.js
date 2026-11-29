@@ -1,6 +1,6 @@
 const DASHBOARD_PASSWORD = process.env.DASHBOARD_PASSWORD || 'jasper';
 
-function registerSocketHandlers(io, gameState, readPlayerIdsFromGSheet) {
+function registerSocketHandlers(io, gameState, readPlayerIdsFromGSheet, saveGameState) {
   let gameResetInProgress = false;
 
   // Register the per-client connection lifecycle and initial readiness event.
@@ -61,6 +61,10 @@ function registerSocketHandlers(io, gameState, readPlayerIdsFromGSheet) {
         acknowledge({ ok: false, error: 'sync_unavailable' });
         return;
       }
+      if (typeof saveGameState !== 'function') {
+        acknowledge({ ok: false, error: 'state_save_unavailable' });
+        return;
+      }
 
       gameResetInProgress = true;
       let refreshedPlayerIds;
@@ -78,10 +82,14 @@ function registerSocketHandlers(io, gameState, readPlayerIdsFromGSheet) {
       const joinedPlayerIds = gameState.getDashboardState().players
         .filter((player) => player.status === 'joined')
         .map((player) => player.playerId);
+      const previousState = gameState.getPersistentState();
+      let newStateSaved = false;
 
       try {
         gameState.startNewGame(refreshedPlayerIds);
         const state = gameState.getDashboardState();
+        await saveGameState(gameState.getPersistentState());
+        newStateSaved = true;
         for (const playerId of joinedPlayerIds) {
           const room = `player:${playerId}`;
           io.to(room).emit('game:reset', { gameID: state.gameID });
@@ -93,6 +101,7 @@ function registerSocketHandlers(io, gameState, readPlayerIdsFromGSheet) {
         console.info(`[Game ${state.gameID}] New game started with ${state.players.length} player IDs.`);
         acknowledge({ ok: true, state });
       } catch (error) {
+        if (!newStateSaved) gameState.restorePersistentState(previousState);
         console.error(`[Game ${gameState.gameID}] Unable to reset player rooms after refreshing player IDs.`, error);
         acknowledge({ ok: false, error: 'reset_failed' });
       } finally {
@@ -103,6 +112,10 @@ function registerSocketHandlers(io, gameState, readPlayerIdsFromGSheet) {
     // Validate a submitted Player ID and place the connection in that player's room.
     socket.on('game:join', async (payload, acknowledge) => {
       if (typeof acknowledge !== 'function') return;
+      if (typeof saveGameState !== 'function') {
+        acknowledge({ ok: false, error: 'state_save_unavailable' });
+        return;
+      }
       if (gameResetInProgress) {
         acknowledge({ ok: false, error: 'reset_in_progress' });
         return;
@@ -138,11 +151,34 @@ function registerSocketHandlers(io, gameState, readPlayerIdsFromGSheet) {
         await socket.join(`player:${claim.playerId}`);
         if (!gameState.markPlayerConnected(claim.playerId, claim.playerToken, socket.id)) {
           await socket.leave(`player:${claim.playerId}`);
+          if (claim.newlyClaimed) {
+            gameState.releasePlayerClaim(claim.playerId, claim.playerToken, socket.id);
+          }
           acknowledge({ ok: false, error: 'join_failed' });
           return;
         }
         joinedPlayerId = claim.playerId;
         joinedPlayerToken = claim.playerToken;
+        try {
+          await saveGameState(gameState.getPersistentState());
+        } catch (error) {
+          if (claim.newlyClaimed) {
+            gameState.releasePlayerClaim(claim.playerId, claim.playerToken, socket.id);
+          } else {
+            gameState.markPlayerDisconnected(claim.playerId, claim.playerToken, socket.id);
+          }
+          joinedPlayerId = null;
+          joinedPlayerToken = null;
+          try {
+            await socket.leave(`player:${claim.playerId}`);
+          } catch (leaveError) {
+            console.error(`[Game ${gameState.gameID}] Unable to leave player room after state-save failure.`, leaveError);
+          }
+          console.error(`[Game ${gameState.gameID}] Unable to persist player ID ${claim.playerId} claim.`, error);
+          acknowledge({ ok: false, error: 'state_save_failed' });
+          io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());
+          return;
+        }
         if (claim.newlyClaimed) {
           console.info(`[Game ${gameState.gameID}] Player ID ${claim.playerId} claimed by socket ${socket.id}.`);
         } else {
@@ -156,6 +192,18 @@ function registerSocketHandlers(io, gameState, readPlayerIdsFromGSheet) {
         });
         io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());
       } catch (error) {
+        if (claim.newlyClaimed) {
+          gameState.releasePlayerClaim(claim.playerId, claim.playerToken, socket.id);
+        } else {
+          gameState.markPlayerDisconnected(claim.playerId, claim.playerToken, socket.id);
+        }
+        joinedPlayerId = null;
+        joinedPlayerToken = null;
+        try {
+          await socket.leave(`player:${claim.playerId}`);
+        } catch (leaveError) {
+          console.error(`[Game ${gameState.gameID}] Unable to leave player room after join failure.`, leaveError);
+        }
         console.error(`[Game ${gameState.gameID}] Unable to join player ID ${claim.playerId} for socket ${socket.id}.`, error);
         acknowledge({ ok: false, error: 'join_failed' });
       }

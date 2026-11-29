@@ -45,6 +45,44 @@ test('generates a different game ID when starting a new game', () => {
   assert.notEqual(gameState.gameID, firstGameID);
 });
 
+test('restores persisted game state with claims disconnected and preserves its Game ID', () => {
+  const original = new GameState();
+  original.startNewGame(codes);
+  const claim = original.claimPlayerId('FISH1');
+  original.markPlayerConnected('FISH1', claim.playerToken, 'socket-1');
+  const savedState = original.getPersistentState();
+
+  const restored = new GameState();
+  restored.restorePersistentState(savedState);
+
+  assert.equal(restored.gameID, original.gameID);
+  assert.deepEqual(restored.getDashboardState().players[0], {
+    playerId: 'FISH1',
+    status: 'joined',
+    connectionStatus: 'disconnected',
+  });
+  assert.deepEqual(restored.claimPlayerId('FISH1', claim.playerToken), {
+    ok: true,
+    playerId: 'FISH1',
+    playerToken: claim.playerToken,
+    newlyClaimed: false,
+  });
+});
+
+test('rejects invalid persisted game state', () => {
+  const gameState = new GameState();
+
+  assert.throws(() => gameState.restorePersistentState({}), /invalid Game ID/);
+  assert.throws(() => gameState.restorePersistentState({
+    gameID: 'ABC123',
+    players: [{ playerId: 'FISH1', playerToken: 42 }],
+  }), /invalid player token/);
+  assert.throws(() => gameState.restorePersistentState({
+    gameID: 'ABC123',
+    players: [{ playerId: 'FISH1', playerToken: null }, { playerId: 'fish1', playerToken: null }],
+  }), /unique/);
+});
+
 test('allows one player token per ID and reports dashboard status', () => {
   const gameState = new GameState();
   gameState.startNewGame(codes);

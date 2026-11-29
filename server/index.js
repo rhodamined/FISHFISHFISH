@@ -6,6 +6,7 @@ const { createServer } = require('node:http');
 const { Server } = require('socket.io');
 const registerSocketHandlers = require('./socket_handlers');
 const GameState = require('./classes/game_state');
+const StateStore = require('./state_store');
 const { readPlayerIdsFromGSheet } = require('./google_sheets');
 
 const app = express();
@@ -16,6 +17,7 @@ const dashboardDirectory = path.resolve(__dirname, '../dashboard');
 const port = process.env.PORT || 3005;
 const host = process.env.HOST || '127.0.0.1';
 const gameState = new GameState();
+const stateStore = new StateStore(path.join(__dirname, 'data', 'game-state.json'));
 
 if (process.env.NODE_ENV === 'production'
   && (!process.env.DASHBOARD_PASSWORD || process.env.DASHBOARD_PASSWORD === 'jasper')) {
@@ -42,12 +44,19 @@ app.get('/', (req, res, next) => {
   });
 });
 
-// Load and validate the game's codes before accepting HTTP or socket clients.
+// Restore saved game state, or initialize it from Sheets before accepting clients.
 async function startServer() {
-  const playerIds = await readPlayerIdsFromGSheet();
-  gameState.startNewGame(playerIds);
-  console.info(`[Google Sheets] Sync successful for game ${gameState.gameID}: loaded ${playerIds.length} player IDs.`);
-  registerSocketHandlers(io, gameState, readPlayerIdsFromGSheet);
+  const savedState = await stateStore.load();
+  if (savedState) {
+    gameState.restorePersistentState(savedState);
+    console.info(`[Game ${gameState.gameID}] Restored saved game state with ${savedState.players.length} player IDs.`);
+  } else {
+    const playerIds = await readPlayerIdsFromGSheet();
+    gameState.startNewGame(playerIds);
+    await stateStore.save(gameState.getPersistentState());
+    console.info(`[Google Sheets] Sync successful for game ${gameState.gameID}: loaded ${playerIds.length} player IDs.`);
+  }
+  registerSocketHandlers(io, gameState, readPlayerIdsFromGSheet, (state) => stateStore.save(state));
 
   // Start serving the story and its Socket.IO endpoint on the same port.
   await new Promise((resolve, reject) => {
