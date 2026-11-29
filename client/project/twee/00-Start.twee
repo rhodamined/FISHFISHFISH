@@ -1,6 +1,14 @@
 :: StoryTitle
 FISHFISHFISH
 
+:: StoryInit
+
+/* Init global variables */\
+<<set $name to "nobody">>
+<<set $strength to 1>>
+<<set $speed to 1>>
+<<set $status to "init">>
+
 :: StoryData
 {
   "ifid": "F6F791C8-1A6F-44C7-B2D9-EA4EA48FB79B",

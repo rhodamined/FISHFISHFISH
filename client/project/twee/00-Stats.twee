@@ -1,0 +1,4 @@
+:: 00-Your-Stats
+Your name is $name.
+Strength: $strength
+Speed: $speed

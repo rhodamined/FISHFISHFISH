@@ -63,10 +63,12 @@
 
       joinedPlayerId = response.playerId;
       playerToken = response.playerToken;
+      window.SugarCube.State.variables.name = playerId;
       sessionStorage.setItem('fishfishfish.playerId', joinedPlayerId);
       sessionStorage.removeItem('fishfishfish.gameCode');
       sessionStorage.setItem('fishfishfish.playerToken', playerToken);
       setJoinStatus(`Joined as player ${response.playerId}.`);
+      window.SugarCube.Engine.play('01-Fish-001');
     });
   };
 
