@@ -5,7 +5,7 @@ const { STATUS_DISPLAY_MODES } = require('./dashboard_config_store');
 function registerSocketHandlers(
   io,
   gameState,
-  readPlayerIdsFromGSheet,
+  readGameDataFromGSheet,
   saveGameState,
   dashboardConfig = { version: 1, statusDisplayMode: 'full' },
   saveDashboardConfig,
@@ -55,6 +55,9 @@ function registerSocketHandlers(
       socket.emit('dashboard:state', gameState.getDashboardState());
       socket.emit('dashboard:status-style', {
         mode: dashboardConfig.statusDisplayMode,
+      });
+      socket.emit('dashboard:feeding-food', {
+        food: gameState.getCurrentFood(),
       });
       if (typeof acknowledge === 'function') acknowledge({ ok: true });
     });
@@ -148,6 +151,57 @@ function registerSocketHandlers(
       await pendingUpdate;
     });
 
+    // Choose, persist, and send a size-one food item to all currently joined players.
+    socket.on('dashboard:feeding-time', async (acknowledge) => {
+      if (typeof acknowledge !== 'function') acknowledge = () => {};
+      if (!socket.data.dashboardAuthenticated) {
+        acknowledge({ ok: false, error: 'unauthorized' });
+        return;
+      }
+      if (gameResetInProgress) {
+        acknowledge({ ok: false, error: 'reset_in_progress' });
+        return;
+      }
+      if (typeof saveGameState !== 'function') {
+        acknowledge({ ok: false, error: 'state_save_unavailable' });
+        return;
+      }
+
+      const startFeeding = async () => {
+        if (gameResetInProgress) {
+          acknowledge({ ok: false, error: 'reset_in_progress' });
+          return;
+        }
+        const previousFood = gameState.getCurrentFood();
+        const food = gameState.chooseFoodForFeeding();
+        if (!food) {
+          acknowledge({ ok: false, error: 'no_food_available' });
+          return;
+        }
+
+        try {
+          await saveGameState(gameState.getPersistentState());
+        } catch (error) {
+          gameState.restoreCurrentFood(previousFood);
+          console.error(`[Game ${gameState.gameID}] Unable to persist feeding selection.`, error);
+          acknowledge({ ok: false, error: 'state_save_failed' });
+          return;
+        }
+
+        io.to('dashboard:admins').emit('dashboard:feeding-food', { food });
+        for (const player of gameState.getDashboardState().players) {
+          if (player.status === 'joined') {
+            io.to(`player:${player.playerId}`).emit('feeding:started', { food });
+          }
+        }
+        acknowledge({ ok: true, food });
+      };
+
+      const pendingUpdate = playerVariableWrites.then(startFeeding, startFeeding);
+      playerVariableWrites = pendingUpdate.catch(() => {});
+      await pendingUpdate;
+    });
+
     // Start a fresh game after dashboard authentication, clearing all claims.
     socket.on('game:new', async (acknowledge) => {
       if (typeof acknowledge !== 'function') return;
@@ -159,7 +213,7 @@ function registerSocketHandlers(
         acknowledge({ ok: false, error: 'reset_in_progress' });
         return;
       }
-      if (typeof readPlayerIdsFromGSheet !== 'function') {
+      if (typeof readGameDataFromGSheet !== 'function') {
         acknowledge({ ok: false, error: 'sync_unavailable' });
         return;
       }
@@ -170,13 +224,15 @@ function registerSocketHandlers(
 
       gameResetInProgress = true;
       await playerVariableWrites;
-      let refreshedPlayerIds;
+      let refreshedGameData;
       try {
-        refreshedPlayerIds = gameState.normalizePlayers(
-          await readPlayerIdsFromGSheet(),
-        );
+        const sheetData = await readGameDataFromGSheet();
+        refreshedGameData = {
+          players: gameState.normalizePlayers(sheetData?.players),
+          foodDatabase: gameState.normalizeFoodDatabase(sheetData?.foodDatabase),
+        };
       } catch (error) {
-        console.error(`[Game ${gameState.gameID}] Unable to reload player IDs from Google Sheets.`, error);
+        console.error(`[Game ${gameState.gameID}] Unable to reload game data from Google Sheets.`, error);
         gameResetInProgress = false;
         acknowledge({ ok: false, error: 'sync_failed' });
         return;
@@ -189,7 +245,7 @@ function registerSocketHandlers(
       let newStateSaved = false;
 
       try {
-        gameState.startNewGame(refreshedPlayerIds);
+        gameState.startNewGame(refreshedGameData.players, refreshedGameData.foodDatabase);
         const state = gameState.getDashboardState();
         await saveGameState(gameState.getPersistentState());
         newStateSaved = true;
@@ -199,8 +255,9 @@ function registerSocketHandlers(
           await io.in(room).socketsLeave(room);
         }
 
+        io.to('dashboard:admins').emit('dashboard:feeding-food', { food: null });
         io.to('dashboard:admins').emit('dashboard:state', state);
-        console.info(`[Google Sheets] Sync successful for game ${state.gameID}: loaded ${state.players.length} player IDs.`);
+        console.info(`[Google Sheets] Sync successful for game ${state.gameID}: loaded ${state.players.length} player IDs and ${refreshedGameData.foodDatabase.length} food items.`);
         console.info(`[Game ${state.gameID}] New game started with ${state.players.length} player IDs.`);
         acknowledge({ ok: true, state });
       } catch (error) {

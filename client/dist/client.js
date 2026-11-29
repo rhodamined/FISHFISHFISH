@@ -153,6 +153,13 @@
     window.jQuery(document).on(':passageend', syncPlayerVariables);
   }
 
+  socket.on('feeding:started', (payload) => {
+    if (!payload?.food || !window.SugarCube?.State?.variables) return;
+
+    window.SugarCube.State.variables.currentFood = payload.food;
+    window.SugarCube.Engine.play('02-Food-001');
+  });
+
   // Show the pending state while Socket.IO establishes or restores a connection.
   socket.on('connect', () => {
     connectionCount += 1;

@@ -8,6 +8,7 @@ FISHFISHFISH
 <<set $strength to 1>>
 <<set $speed to 1>>
 <<set $status to "init">>
+<<set $currentFood to null>>
 
 :: StoryData
 {

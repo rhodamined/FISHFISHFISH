@@ -314,7 +314,15 @@ deploy behind HTTPS and change the default before exposing the app publicly.
 
 The active Game ID, Player ID registry, and claim tokens are persisted to a
 server-side JSON file; live socket connection state remains in memory. Google
-Sheets is read when a game is first initialized and whenever a new game
-starts; the `writeStateToGSheet` helper is not wired into gameplay. More
-complex game data and database-backed multi-instance coordination remain
-future work.
+Sheets worksheet index 0 supplies Player IDs and colors, while worksheet index
+2 supplies the food database (name, size, speed, strength, and mutation
+modifiers, plus flavor text). Both datasets are loaded together when a game is
+first initialized and whenever a new game starts, then saved in
+`server/data/game-state.json` for server-side game logic. The
+`writeStateToGSheet` helper is not wired into gameplay. Database-backed
+multi-instance coordination remains future work.
+
+The authenticated dashboard's **Feeding time** control selects a random food
+item with size `1`, displays its name, and sends it to joined player clients.
+Each client enters passage `02-Food-001`; choosing **Eat this** shows the
+selected item's strength, speed, and mutation modifiers plus its flavor text.

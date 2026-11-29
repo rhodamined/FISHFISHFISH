@@ -10,10 +10,52 @@ const dotenv = require('dotenv');
 dotenv.config();
 const FISH_SHEETID = process.env.FISH_SHEETID;
 
-// Read player IDs and optional color hex codes from columns B and C, starting at row 2.
-async function readPlayerIdsFromGSheet() {
+function readFoodDatabase(sheet) {
+  if (!sheet) {
+    throw new Error('The configured Google spreadsheet does not contain the food worksheet at index 2.');
+  }
+
+  if (sheet.rowCount < 1) {
+    throw new Error('The food worksheet must contain a header row.');
+  }
+
+  const rows = [];
+  for (let rowIndex = 1; rowIndex < sheet.rowCount; rowIndex += 1) {
+    const values = Array.from({ length: 6 }, (_, columnIndex) => (
+      sheet.getCell(rowIndex, columnIndex).value
+    ));
+    if (values.every((value) => value === null || value === undefined || value === '')) continue;
+
+    const [name, size, speedModifier, strengthModifier, mutationModifier, flavorText] = values;
+    const rowNumber = rowIndex + 1;
+    if (typeof name !== 'string' || name.trim() === '') {
+      throw new Error(`Food row ${rowNumber} must have a non-empty name.`);
+    }
+    if (![size, speedModifier, strengthModifier, mutationModifier]
+      .every(Number.isInteger)) {
+      throw new Error(`Food row ${rowNumber} must have integer size and modifiers.`);
+    }
+    if (typeof flavorText !== 'string') {
+      throw new Error(`Food row ${rowNumber} must have flavor text as a string.`);
+    }
+
+    rows.push({
+      name: name.trim(),
+      size,
+      speedModifier,
+      strengthModifier,
+      mutationModifier,
+      flavorText,
+    });
+  }
+
+  return rows;
+}
+
+// Load player IDs and the food database together from worksheet indexes 0 and 2.
+async function readGameDataFromGSheet() {
   if (!FISH_SHEETID) {
-    throw new Error('FISH_SHEETID must be configured before reading player IDs from Google Sheets.');
+    throw new Error('FISH_SHEETID must be configured before reading game data from Google Sheets.');
   }
 
   const serviceAccountAuth = await google_auth.getAccessTokenFromImpersonatedCredentials();
@@ -21,14 +63,14 @@ async function readPlayerIdsFromGSheet() {
 
   await doc.loadInfo(); // loads document properties and worksheets
 
-
+  // Sheet index 0 is CODES: Player IDs and associated color hex codes.
   const sheet = doc.sheetsByIndex[0];
   if (!sheet) {
     throw new Error('The configured Google spreadsheet does not contain a worksheet.');
   }
 
   await sheet.loadCells(`B2:C${sheet.rowCount}`);
-  return Array.from({ length: Math.max(0, sheet.rowCount - 1) }, (_, index) => {
+  const players = Array.from({ length: Math.max(0, sheet.rowCount - 1) }, (_, index) => {
     const row = index + 1;
     const playerIdCell = sheet.getCell(row, 1);
     const colorCell = sheet.getCell(row, 2);
@@ -38,10 +80,20 @@ async function readPlayerIdsFromGSheet() {
       ? String(playerIdValue).trim()
       : '';
     const color = typeof colorValue === 'string' ? colorValue.trim() : '';
-    console.log(color);
 
     return playerId ? { playerId, color: color || null } : null;
   }).filter(Boolean);
+
+  const foodSheet = doc.sheetsByIndex[2];
+  if (!foodSheet) {
+    throw new Error('The configured Google spreadsheet does not contain the food worksheet at index 2.');
+  }
+  await foodSheet.loadCells(`A2:F${foodSheet.rowCount}`);
+
+  return {
+    players,
+    foodDatabase: readFoodDatabase(foodSheet),
+  };
 }
 
 
@@ -95,6 +147,7 @@ async function writeStateToGSheet(state) {
 }
 
 module.exports = {
-  readPlayerIdsFromGSheet,
-  writeStateToGSheet
-}
+  readGameDataFromGSheet,
+  readFoodDatabase,
+  writeStateToGSheet,
+};

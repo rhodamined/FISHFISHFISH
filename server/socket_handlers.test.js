@@ -5,7 +5,7 @@ const registerSocketHandlers = require('./socket_handlers');
 const registerHandlers = (
   io,
   gameState,
-  readPlayerIds,
+  readGameData,
   saveState = async () => {},
   dashboardConfig = { version: 1, statusDisplayMode: 'full' },
   saveDashboardConfig = async () => {},
@@ -13,7 +13,7 @@ const registerHandlers = (
   registerSocketHandlers(
     io,
     gameState,
-    readPlayerIds,
+    readGameData,
     saveState,
     dashboardConfig,
     saveDashboardConfig,
@@ -183,6 +183,100 @@ test('only the joined player can persist and broadcast initialized variables', a
   assert.equal(gameState.getDashboardState().players[0].playerName, 'Ada Lovelace');
 });
 
+test('authenticated feeding time selects, saves, and sends size-one food to joined players', async () => {
+  let onConnection;
+  const broadcasts = [];
+  const io = {
+    on: (_event, handler) => { onConnection = handler; },
+    to: (room) => ({
+      emit: (event, payload) => broadcasts.push({ room, event, payload }),
+    }),
+  };
+  const GameState = require('./classes/game_state');
+  const gameState = new GameState();
+  const foods = [
+    {
+      name: 'Big kelp',
+      size: 2,
+      speedModifier: 0,
+      strengthModifier: 2,
+      mutationModifier: 0,
+      flavorText: 'Too big.',
+    },
+    {
+      name: 'Tiny pearl',
+      size: 1,
+      speedModifier: 1,
+      strengthModifier: 0,
+      mutationModifier: 2,
+      flavorText: 'A tiny treat.',
+    },
+  ];
+  gameState.startNewGame(['FISH1', 'FISH2'], foods);
+  const savedStates = [];
+  const registerPlayer = new TestSocket();
+  registerPlayer.id = 'player-socket';
+  registerHandlers(io, gameState, undefined, async (state) => {
+    savedStates.push(state);
+  });
+  onConnection(registerPlayer);
+  await registerPlayer.handlers.get('game:join')({ playerId: 'FISH1' }, () => {});
+
+  const dashboard = new TestSocket();
+  dashboard.id = 'dashboard-socket';
+  onConnection(dashboard);
+  let response;
+  await dashboard.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
+  await dashboard.handlers.get('dashboard:feeding-time')((result) => {
+    response = result;
+  });
+
+  assert.deepEqual(response, { ok: true, food: foods[1] });
+  assert.deepEqual(savedStates.at(-1).currentFood, foods[1]);
+  assert.ok(broadcasts.some(({ room, event, payload }) => (
+    room === 'player:FISH1' && event === 'feeding:started'
+      && payload.food.name === 'Tiny pearl'
+  )));
+  assert.equal(broadcasts.some(({ room, event }) => (
+    room === 'player:FISH2' && event === 'feeding:started'
+  )), false);
+  assert.ok(broadcasts.some(({ room, event, payload }) => (
+    room === 'dashboard:admins'
+      && event === 'dashboard:feeding-food'
+      && payload.food.name === 'Tiny pearl'
+  )));
+});
+
+test('feeding time requires dashboard authentication and an eligible food item', async () => {
+  let onConnection;
+  const io = { on: (_event, handler) => { onConnection = handler; } };
+  const GameState = require('./classes/game_state');
+  const gameState = new GameState();
+  gameState.startNewGame(['FISH1'], [{
+    name: 'Big kelp',
+    size: 2,
+    speedModifier: 0,
+    strengthModifier: 0,
+    mutationModifier: 0,
+    flavorText: 'Too big.',
+  }]);
+  const dashboard = new TestSocket();
+  registerHandlers(io, gameState);
+  onConnection(dashboard);
+
+  let response;
+  await dashboard.handlers.get('dashboard:feeding-time')((result) => {
+    response = result;
+  });
+  assert.deepEqual(response, { ok: false, error: 'unauthorized' });
+
+  await dashboard.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
+  await dashboard.handlers.get('dashboard:feeding-time')((result) => {
+    response = result;
+  });
+  assert.deepEqual(response, { ok: false, error: 'no_food_available' });
+});
+
 test('restores player variables when the JSON-state save fails', async () => {
   let onConnection;
   const broadcasts = [];
@@ -310,6 +404,7 @@ test('sends a dashboard snapshot to dashboard subscribers', async () => {
   const gameState = {
     gameID: 'ABC123',
     getDashboardState: () => state,
+    getCurrentFood: () => null,
     findPlayerId: () => null,
     claimPlayerId: () => ({ ok: false, error: 'invalid_player_id' }),
   };
@@ -320,9 +415,10 @@ test('sends a dashboard snapshot to dashboard subscribers', async () => {
   await socket.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
   socket.handlers.get('dashboard:subscribe')();
 
-  assert.deepEqual(socket.emitted.slice(-2), [
+  assert.deepEqual(socket.emitted.slice(-3), [
     { event: 'dashboard:state', payload: state },
     { event: 'dashboard:status-style', payload: { mode: 'full' } },
+    { event: 'dashboard:feeding-food', payload: { food: null } },
   ]);
 });
 
@@ -340,6 +436,7 @@ test('loads and persists the authenticated dashboard status display preference',
   const gameState = {
     gameID: 'ABC123',
     getDashboardState: () => ({ gameID: 'ABC123', players: [] }),
+    getCurrentFood: () => null,
     findPlayerId: () => null,
     claimPlayerId: () => ({ ok: false, error: 'invalid_player_id' }),
   };
@@ -351,10 +448,10 @@ test('loads and persists the authenticated dashboard status display preference',
   await socket.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
 
   socket.handlers.get('dashboard:subscribe')();
-  assert.deepEqual(socket.emitted.at(-1), {
+  assert.ok(socket.emitted.some((entry) => JSON.stringify(entry) === JSON.stringify({
     event: 'dashboard:status-style',
     payload: { mode: 'dots' },
-  });
+  })));
 
   let response;
   await socket.handlers.get('dashboard:status-style:set')({ mode: 'hidden' }, (result) => {
@@ -381,6 +478,7 @@ test('rejects unauthorized dashboard preference changes and preserves config on 
   const gameState = {
     gameID: 'ABC123',
     getDashboardState: () => ({ gameID: 'ABC123', players: [] }),
+    getCurrentFood: () => null,
     findPlayerId: () => null,
     claimPlayerId: () => ({ ok: false, error: 'invalid_player_id' }),
   };
@@ -484,9 +582,20 @@ test('authenticated new-game resets claims and notifies players', async () => {
   gameState.startNewGame(Array.from({ length: 10 }, (_, index) => `FISH${index + 1}`));
   const playerSocket = new TestSocket();
   const adminSocket = new TestSocket();
-  const refreshedCodes = Array.from({ length: 11 }, (_, index) => `NEW${index + 1}`);
+  const refreshedPlayers = Array.from({ length: 11 }, (_, index) => `NEW${index + 1}`);
+  const refreshedFood = [{
+    name: 'Seaweed',
+    size: 2,
+    speedModifier: 1,
+    strengthModifier: 0,
+    mutationModifier: 0,
+    flavorText: 'A crisp bite.',
+  }];
   const savedStates = [];
-  registerHandlers(io, gameState, async () => refreshedCodes, async (state) => {
+  registerHandlers(io, gameState, async () => ({
+    players: refreshedPlayers,
+    foodDatabase: refreshedFood,
+  }), async (state) => {
     savedStates.push(state);
   });
   onConnection(playerSocket);
@@ -508,6 +617,7 @@ test('authenticated new-game resets claims and notifies players', async () => {
   assert.equal(response.state.players[0].connectionStatus, 'not joined');
   assert.equal(response.state.players.length, 11);
   assert.equal(response.state.players[0].playerId, 'NEW1');
+  assert.deepEqual(savedStates.at(-1).foodDatabase, refreshedFood);
   assert.equal(savedStates[0].players[0].cardState, 'welcome');
   assert.equal(savedStates.at(-1).players[0].cardState, 'available');
   assert.deepEqual(savedStates.at(-1).players[0].variables, {
@@ -540,7 +650,7 @@ test('does not replace the active game when saving a new game fails', async () =
   registerHandlers(
     io,
     gameState,
-    async () => ['NEW1'],
+    async () => ({ players: ['NEW1'], foodDatabase: [] }),
     async () => { throw new Error('disk unavailable'); },
   );
   onConnection(adminSocket);

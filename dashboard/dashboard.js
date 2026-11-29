@@ -5,6 +5,9 @@
   const authStatus = document.querySelector('#dashboard-auth-status');
   const socketStatus = document.querySelector('#socket-status');
   const newGameButton = document.querySelector('#new-game-button');
+  const feedingTimeButton = document.querySelector('#feeding-time-button');
+  const feedingFood = document.querySelector('#feeding-food');
+  const feedingStatus = document.querySelector('#feeding-status');
   const gameIdInfo = document.querySelector('#game-id-info');
   const gameIdDisplay = document.querySelector('#game-id');
   const statusDisplayControl = document.querySelector('#status-display-control');
@@ -110,6 +113,7 @@
         dashboardPassword = '';
         loginForm.hidden = false;
         newGameButton.disabled = true;
+        feedingTimeButton.disabled = true;
         gameIdInfo.hidden = true;
         statusDisplayControl.hidden = true;
         statusDisplayMode.disabled = true;
@@ -127,6 +131,7 @@
       statusDisplayControl.hidden = false;
       statusDisplayMode.disabled = false;
       newGameButton.disabled = false;
+      feedingTimeButton.disabled = false;
       socket.emit('dashboard:subscribe');
     });
   };
@@ -141,6 +146,32 @@
 
     authenticate(passwordInput.value);
   });
+
+  // Ask the server to select a size-one food and send it to joined players.
+  feedingTimeButton.addEventListener('click', () => {
+    if (!authenticated) return;
+
+    feedingTimeButton.disabled = true;
+    feedingStatus.textContent = 'Choosing food...';
+    socket.timeout(10000).emit('dashboard:feeding-time', (timeoutError, response) => {
+      feedingTimeButton.disabled = !authenticated;
+      if (timeoutError || !response?.ok) {
+        feedingStatus.textContent = response?.error === 'no_food_available'
+          ? 'No size 1 food is available.'
+          : response?.error === 'state_save_failed'
+            ? 'Could not save the feeding selection.'
+            : 'Unable to start feeding time.';
+        return;
+      }
+
+      feedingStatus.textContent = 'Feeding time!';
+      renderFeedingFood(response.food);
+    });
+  });
+
+  const renderFeedingFood = (food) => {
+    feedingFood.textContent = food?.name || '';
+  };
 
   statusDisplayMode.addEventListener('change', () => {
     const previousMode = statusDisplayMode.dataset.savedMode || 'full';
@@ -172,9 +203,11 @@
     }
 
     newGameButton.disabled = true;
+    feedingTimeButton.disabled = true;
     authStatus.textContent = 'Starting a new game...';
     socket.timeout(10000).emit('game:new', (timeoutError, response) => {
       newGameButton.disabled = !authenticated;
+      feedingTimeButton.disabled = !authenticated;
       authStatus.textContent = timeoutError || !response?.ok
         ? response?.error === 'sync_failed'
           ? 'Unable to refresh player IDs. The current game was not reset.'
@@ -198,6 +231,7 @@
 
   // Update every card when the server sends an initial snapshot or a join/reset update.
   socket.on('dashboard:state', renderGames);
+  socket.on('dashboard:feeding-food', (payload) => renderFeedingFood(payload?.food));
   socket.on('dashboard:status-style', (payload) => {
     if (!statusDisplayModes.has(payload?.mode)) return;
     statusDisplayMode.dataset.savedMode = payload.mode;
@@ -209,6 +243,9 @@
     socketStatus.className = 'socket-status is-connecting';
     authenticated = false;
     newGameButton.disabled = true;
+    feedingTimeButton.disabled = true;
+    renderFeedingFood(null);
+    feedingStatus.textContent = '';
     gameIdInfo.hidden = true;
     statusDisplayControl.hidden = true;
     statusDisplayMode.disabled = true;

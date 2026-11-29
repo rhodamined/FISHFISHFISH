@@ -1,0 +1,17 @@
+:: 02-Food-001
+ ($currentFood.name)
+
+Is this food?
+
+<<link ">Eat this" "02-Ate-It">><</link>>
+<<link ">Don't eat this" "01-Fish-002">><</link>>
+
+
+:: 02-Ate-It
+
+Strength modifier: $currentFood.strengthModifier
+Speed modifier: $currentFood.speedModifier
+Mutation modifier: $currentFood.mutationModifier
+Flavor: $currentFood.flavorText
+
+

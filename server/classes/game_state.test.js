@@ -34,6 +34,33 @@ test('accepts a growing list of valid player IDs', () => {
   assert.equal(gameState.findPlayerId('fish11'), 'FISH11');
 });
 
+test('stores, validates, and returns a copy of the food database', () => {
+  const gameState = new GameState();
+  const foodDatabase = [{
+    name: ' Seaweed ',
+    size: 2,
+    speedModifier: 1,
+    strengthModifier: -1,
+    mutationModifier: 0,
+    flavorText: 'A crisp bite.',
+  }];
+
+  gameState.startNewGame(codes, foodDatabase);
+
+  assert.deepEqual(gameState.getFoodDatabase(), [{
+    ...foodDatabase[0],
+    name: 'Seaweed',
+  }]);
+  assert.deepEqual(gameState.getPersistentState().foodDatabase, gameState.getFoodDatabase());
+  gameState.getFoodDatabase()[0].name = 'Changed';
+  assert.equal(gameState.getFoodDatabase()[0].name, 'Seaweed');
+  assert.throws(() => gameState.startNewGame(codes, [{
+    ...foodDatabase[0],
+    mutationModifier: 1.5,
+  }]), /integer size and modifiers/);
+  assert.equal(gameState.getFoodDatabase()[0].name, 'Seaweed');
+});
+
 test('associates validated color hex codes with player IDs and persists them', () => {
   const gameState = new GameState();
   gameState.startNewGame([
@@ -134,6 +161,72 @@ test('restores previous saved states without color fields', () => {
   });
 
   assert.equal(gameState.getDashboardState().players[0].color, null);
+  assert.deepEqual(gameState.getFoodDatabase(), []);
+});
+
+test('restores persisted food database and rejects invalid food data', () => {
+  const gameState = new GameState();
+  const foodDatabase = [{
+    name: 'Kelp',
+    size: 3,
+    speedModifier: 0,
+    strengthModifier: 2,
+    mutationModifier: 1,
+    flavorText: 'Salty and strong.',
+  }];
+  const persistedState = {
+    version: 1,
+    gameID: 'ABC123',
+    players: [{ playerId: 'FISH1', playerToken: null }],
+    foodDatabase,
+  };
+
+  gameState.restorePersistentState(persistedState);
+
+  assert.deepEqual(gameState.getFoodDatabase(), foodDatabase);
+  assert.deepEqual(gameState.getPersistentState().foodDatabase, foodDatabase);
+  assert.throws(() => gameState.restorePersistentState({
+    ...persistedState,
+    foodDatabase: [{ ...foodDatabase[0], size: 'large' }],
+  }), /integer size and modifiers/);
+  assert.deepEqual(gameState.getFoodDatabase(), foodDatabase);
+});
+
+test('chooses only size-one food and persists the current selection', () => {
+  const gameState = new GameState();
+  const foods = [
+    {
+      name: 'Large kelp',
+      size: 2,
+      speedModifier: 1,
+      strengthModifier: 1,
+      mutationModifier: 0,
+      flavorText: 'Too big.',
+    },
+    {
+      name: 'Tiny pearl',
+      size: 1,
+      speedModifier: 2,
+      strengthModifier: 0,
+      mutationModifier: 1,
+      flavorText: 'A tiny treat.',
+    },
+  ];
+  gameState.startNewGame(codes, foods);
+
+  assert.deepEqual(gameState.chooseFoodForFeeding(), foods[1]);
+  assert.deepEqual(gameState.getCurrentFood(), foods[1]);
+  assert.deepEqual(gameState.getPersistentState().currentFood, foods[1]);
+
+  const restored = new GameState();
+  restored.restorePersistentState(gameState.getPersistentState());
+  assert.deepEqual(restored.getCurrentFood(), foods[1]);
+  restored.startNewGame(codes, foods);
+  assert.equal(restored.getCurrentFood(), null);
+
+  const noEligibleFoods = new GameState();
+  noEligibleFoods.startNewGame(codes, [foods[0]]);
+  assert.equal(noEligibleFoods.chooseFoodForFeeding(), null);
 });
 
 test('allows one player token per ID and reports dashboard status', () => {

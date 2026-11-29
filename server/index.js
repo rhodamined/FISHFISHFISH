@@ -8,7 +8,7 @@ const registerSocketHandlers = require('./socket_handlers');
 const GameState = require('./classes/game_state');
 const StateStore = require('./state_store');
 const { DashboardConfigStore } = require('./dashboard_config_store');
-const { readPlayerIdsFromGSheet } = require('./google_sheets');
+const { readGameDataFromGSheet } = require('./google_sheets');
 
 const app = express();
 const httpServer = createServer(app);
@@ -58,18 +58,28 @@ async function startServer() {
 
   const savedState = await stateStore.load();
   if (savedState) {
+    let migratedSavedState = false;
+    if (!Array.isArray(savedState.foodDatabase)) {
+      const gameData = await readGameDataFromGSheet();
+      savedState.foodDatabase = gameData.foodDatabase;
+      migratedSavedState = true;
+      console.info(`[Google Sheets] Loaded ${gameData.foodDatabase.length} food items to upgrade the saved game state.`);
+    }
     gameState.restorePersistentState(savedState);
+    if (migratedSavedState) {
+      await stateStore.save(gameState.getPersistentState());
+    }
     console.info(`[Game ${gameState.gameID}] Restored saved game state with ${savedState.players.length} player IDs.`);
   } else {
-    const playerIds = await readPlayerIdsFromGSheet();
-    gameState.startNewGame(playerIds);
+    const gameData = await readGameDataFromGSheet();
+    gameState.startNewGame(gameData.players, gameData.foodDatabase);
     await stateStore.save(gameState.getPersistentState());
-    console.info(`[Google Sheets] Sync successful for game ${gameState.gameID}: loaded ${playerIds.length} player IDs.`);
+    console.info(`[Google Sheets] Sync successful for game ${gameState.gameID}: loaded ${gameData.players.length} player IDs and ${gameData.foodDatabase.length} food items.`);
   }
   registerSocketHandlers(
     io,
     gameState,
-    readPlayerIdsFromGSheet,
+    readGameDataFromGSheet,
     (state) => stateStore.save(state),
     dashboardConfig,
     (config) => dashboardConfigStore.save(config),

@@ -12,13 +12,16 @@ const DEFAULT_PLAYER_VARIABLES = Object.freeze({
 class GameState {
   constructor() {
     this.players = new Map();
+    this.foodDatabase = [];
+    this.currentFood = null;
     this.gameID = null;
     this.issuedGameIDs = new Set();
   }
 
   // Start a game only after validating its full player-ID list.
-  startNewGame(players) {
+  startNewGame(players, foodDatabase = []) {
     const normalizedPlayers = this.normalizePlayers(players);
+    const normalizedFoodDatabase = this.normalizeFoodDatabase(foodDatabase);
     const gameID = this.createGameID();
     this.players = new Map(normalizedPlayers.map(({ playerId, color }) => [
       playerId,
@@ -31,6 +34,8 @@ class GameState {
         connected: false,
       },
     ]));
+    this.foodDatabase = normalizedFoodDatabase;
+    this.currentFood = null;
     this.gameID = gameID;
     return gameID;
   }
@@ -67,6 +72,10 @@ class GameState {
       }
       return player;
     }));
+    const normalizedFoodDatabase = this.normalizeFoodDatabase(state.foodDatabase ?? []);
+    const normalizedCurrentFood = state.currentFood
+      ? this.normalizeFoodDatabase([state.currentFood])[0]
+      : null;
 
     this.players = new Map(normalizedPlayers.map(({ playerId, color }, index) => [
       playerId,
@@ -80,6 +89,8 @@ class GameState {
         connected: false,
       },
     ]));
+    this.foodDatabase = normalizedFoodDatabase;
+    this.currentFood = normalizedCurrentFood;
     this.gameID = state.gameID;
     this.issuedGameIDs.add(state.gameID);
   }
@@ -88,6 +99,8 @@ class GameState {
     return {
       version: 1,
       gameID: this.gameID,
+      foodDatabase: this.foodDatabase.map((food) => ({ ...food })),
+      currentFood: this.currentFood ? { ...this.currentFood } : null,
       players: Array.from(this.players, ([playerId, player]) => ({
         playerId,
         color: player.color,
@@ -152,6 +165,58 @@ class GameState {
     }
 
     return normalizedPlayers;
+  }
+
+  normalizeFoodDatabase(foodDatabase) {
+    if (!Array.isArray(foodDatabase)) {
+      throw new Error('Google Sheets must provide the food database as a list.');
+    }
+
+    return foodDatabase.map((food, index) => {
+      if (!food || typeof food !== 'object' || Array.isArray(food)) {
+        throw new Error(`Food item ${index + 1} must be an object.`);
+      }
+
+      const { name, size, speedModifier, strengthModifier, mutationModifier, flavorText } = food;
+      if (typeof name !== 'string' || name.trim() === '') {
+        throw new Error(`Food item ${index + 1} must have a non-empty name.`);
+      }
+      if (![size, speedModifier, strengthModifier, mutationModifier].every(Number.isInteger)) {
+        throw new Error(`Food item ${index + 1} must have integer size and modifiers.`);
+      }
+      if (typeof flavorText !== 'string') {
+        throw new Error(`Food item ${index + 1} must have flavor text as a string.`);
+      }
+
+      return {
+        name: name.trim(),
+        size,
+        speedModifier,
+        strengthModifier,
+        mutationModifier,
+        flavorText,
+      };
+    });
+  }
+
+  getFoodDatabase() {
+    return this.foodDatabase.map((food) => ({ ...food }));
+  }
+
+  chooseFoodForFeeding() {
+    const eligibleFoods = this.foodDatabase.filter((food) => food.size === 1);
+    if (eligibleFoods.length === 0) return null;
+
+    this.currentFood = { ...eligibleFoods[randomInt(eligibleFoods.length)] };
+    return { ...this.currentFood };
+  }
+
+  getCurrentFood() {
+    return this.currentFood ? { ...this.currentFood } : null;
+  }
+
+  restoreCurrentFood(food) {
+    this.currentFood = food ? this.normalizeFoodDatabase([food])[0] : null;
   }
 
   // Return the canonical player ID for a submitted code, or null if unknown.
