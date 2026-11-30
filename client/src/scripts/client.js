@@ -1,6 +1,7 @@
 (() => {
   // The shared contract is in shared/player-variables.js and is prepended by client/build.js.
   const playerVariableKeys = window.FishPlayerVariables.keys;
+  // The reusable debounce/ack coordinator is bundled from src/modules/socket_sync_coordinator.js.
 
   // Update the story's connection indicator when it is present in the current passage.
   const setConnectionStatus = (message) => {
@@ -26,6 +27,23 @@
   let joinedPlayerId = sessionStorage.getItem('fishfishfish.playerId')
     || sessionStorage.getItem('fishfishfish.gameCode');
   let playerToken = sessionStorage.getItem('fishfishfish.playerToken');
+  const syncCoordinator = window.FishSocketSyncCoordinator.createSocketSyncCoordinator({
+    delay: 300,
+  });
+  const playerVariablesSync = syncCoordinator.registerChannel('player-variables', {
+    send: (variables, acknowledge) => {
+      socket.timeout(5000).emit('player:variables:update', { variables }, acknowledge);
+    },
+    onError: (error) => {
+      console.error('[FISHFISHFISH] Unable to save player variables.', error);
+      const status = document.querySelector('[data-player-sync-status]');
+      if (status) status.textContent = 'Unable to save changes. Edit again to retry.';
+    },
+    onSuccess: () => {
+      const status = document.querySelector('[data-player-sync-status]');
+      if (status) status.textContent = '';
+    },
+  });
 
   const logGameIdEvaluation = (reason, details) => {
     console.info('[FISHFISHFISH] Game ID evaluation:', { reason, ...details });
@@ -47,6 +65,7 @@
       newGameID: gameID,
     });
     localStorage.setItem(gameIdStorageKey, gameID);
+    playerVariablesSync.cancel();
     clearPlayerIdentity();
     window.SugarCube.Engine.restart();
   };
@@ -62,7 +81,7 @@
     const variables = getPlayerVariables();
     if (!variables || !socket.connected || !joinedPlayerId || !playerToken) return;
 
-    socket.emit('player:variables:update', { variables });
+    playerVariablesSync.update(variables);
   };
 
   const restorePlayerVariables = (variables) => {
@@ -146,7 +165,14 @@
     syncPlayerVariables();
   });
 
+  document.addEventListener('focusout', (event) => {
+    if (event.target instanceof HTMLInputElement && event.target.id === 'player-name') {
+      playerVariablesSync.flush();
+    }
+  });
+
   if (window.jQuery) {
+    window.jQuery(document).on(':passageinit', () => playerVariablesSync.flush());
     window.jQuery(document).on(':passageend', syncPlayerVariables);
   }
 
@@ -211,6 +237,7 @@
     }
 
     socket.emit('game:reset:ack');
+    playerVariablesSync.cancel();
     restartForGame(payload.gameID, 'server game:reset event');
   });
 

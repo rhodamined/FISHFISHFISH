@@ -18,8 +18,168 @@
 
 
 (() => {
+  const createSocketSyncCoordinator = ({ delay = 300 } = {}) => {
+    if (!Number.isFinite(delay) || delay < 0) {
+      throw new Error('Socket sync delay must be a non-negative number.');
+    }
+
+    const channels = new Map();
+
+    const registerChannel = (name, { send, onError, onSuccess } = {}) => {
+      if (typeof name !== 'string' || name.length === 0) {
+        throw new Error('Socket sync channels require a name.');
+      }
+      if (channels.has(name)) {
+        throw new Error(`Socket sync channel "${name}" is already registered.`);
+      }
+      if (typeof send !== 'function') {
+        throw new Error(`Socket sync channel "${name}" requires a send function.`);
+      }
+
+      const state = {
+        timer: null,
+        pendingSnapshot: null,
+        pendingKey: null,
+        hasPending: false,
+        inFlight: false,
+        inFlightKey: null,
+        failedSnapshot: null,
+        failedKey: null,
+        hasFailed: false,
+        lastSavedKey: null,
+      };
+
+      const clearTimer = () => {
+        if (state.timer !== null) {
+          clearTimeout(state.timer);
+          state.timer = null;
+        }
+      };
+
+      const reportError = (error, response, snapshot) => {
+        if (typeof onError === 'function') {
+          onError(error, response, snapshot);
+        } else {
+          console.error(`Unable to sync socket channel "${name}".`, error);
+        }
+      };
+
+      const dispatch = (retryFailed = false) => {
+        if (state.inFlight) return;
+
+        let snapshot;
+        let snapshotKey;
+        if (state.hasPending) {
+          snapshot = state.pendingSnapshot;
+          snapshotKey = state.pendingKey;
+          state.pendingSnapshot = null;
+          state.pendingKey = null;
+          state.hasPending = false;
+        } else if (retryFailed && state.hasFailed) {
+          snapshot = state.failedSnapshot;
+          snapshotKey = state.failedKey;
+          state.failedSnapshot = null;
+          state.failedKey = null;
+          state.hasFailed = false;
+        } else {
+          return;
+        }
+
+        state.inFlight = true;
+        state.inFlightKey = snapshotKey;
+        const complete = (error, response) => {
+          if (!state.inFlight) return;
+          state.inFlight = false;
+          state.inFlightKey = null;
+
+          if (error || !response?.ok) {
+            const syncError = error || new Error(response?.error || 'sync_rejected');
+            if (!state.hasPending) {
+              state.failedSnapshot = snapshot;
+              state.failedKey = snapshotKey;
+              state.hasFailed = true;
+            }
+            reportError(syncError, response, snapshot);
+          } else {
+            state.lastSavedKey = snapshotKey;
+            state.failedSnapshot = null;
+            state.failedKey = null;
+            state.hasFailed = false;
+            if (typeof onSuccess === 'function') onSuccess(response, snapshot);
+          }
+
+          if (state.hasPending && state.timer === null) dispatch();
+        };
+
+        try {
+          send(snapshot, complete);
+        } catch (error) {
+          complete(error, null);
+        }
+      };
+
+      const update = (snapshot) => {
+        const snapshotKey = JSON.stringify(snapshot);
+        if (snapshotKey === undefined) {
+          throw new Error(`Socket sync channel "${name}" requires a JSON-serializable snapshot.`);
+        }
+        if (!state.hasPending && snapshotKey === state.lastSavedKey) return;
+        if (!state.hasPending && state.inFlight && snapshotKey === state.inFlightKey) return;
+        if (state.hasPending && snapshotKey === state.pendingKey) return;
+
+        state.pendingSnapshot = snapshot;
+        state.pendingKey = snapshotKey;
+        state.hasPending = true;
+        state.failedSnapshot = null;
+        state.failedKey = null;
+        state.hasFailed = false;
+        clearTimer();
+        state.timer = setTimeout(() => {
+          state.timer = null;
+          dispatch();
+        }, delay);
+      };
+
+      const flush = () => {
+        clearTimer();
+        dispatch(true);
+      };
+
+      const cancel = () => {
+        clearTimer();
+        state.pendingSnapshot = null;
+        state.pendingKey = null;
+        state.hasPending = false;
+        state.failedSnapshot = null;
+        state.failedKey = null;
+        state.hasFailed = false;
+      };
+
+      channels.set(name, { flush, cancel });
+      return Object.freeze({ update, flush, cancel });
+    };
+
+    return Object.freeze({
+      registerChannel,
+      flushAll() {
+        for (const channel of channels.values()) channel.flush();
+      },
+      cancelAll() {
+        for (const channel of channels.values()) channel.cancel();
+      },
+    });
+  };
+
+  const api = Object.freeze({ createSocketSyncCoordinator });
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  globalThis.FishSocketSyncCoordinator = api;
+})();
+
+
+(() => {
   // The shared contract is in shared/player-variables.js and is prepended by client/build.js.
   const playerVariableKeys = window.FishPlayerVariables.keys;
+  // The reusable debounce/ack coordinator is bundled from src/modules/socket_sync_coordinator.js.
 
   // Update the story's connection indicator when it is present in the current passage.
   const setConnectionStatus = (message) => {
@@ -45,6 +205,23 @@
   let joinedPlayerId = sessionStorage.getItem('fishfishfish.playerId')
     || sessionStorage.getItem('fishfishfish.gameCode');
   let playerToken = sessionStorage.getItem('fishfishfish.playerToken');
+  const syncCoordinator = window.FishSocketSyncCoordinator.createSocketSyncCoordinator({
+    delay: 300,
+  });
+  const playerVariablesSync = syncCoordinator.registerChannel('player-variables', {
+    send: (variables, acknowledge) => {
+      socket.timeout(5000).emit('player:variables:update', { variables }, acknowledge);
+    },
+    onError: (error) => {
+      console.error('[FISHFISHFISH] Unable to save player variables.', error);
+      const status = document.querySelector('[data-player-sync-status]');
+      if (status) status.textContent = 'Unable to save changes. Edit again to retry.';
+    },
+    onSuccess: () => {
+      const status = document.querySelector('[data-player-sync-status]');
+      if (status) status.textContent = '';
+    },
+  });
 
   const logGameIdEvaluation = (reason, details) => {
     console.info('[FISHFISHFISH] Game ID evaluation:', { reason, ...details });
@@ -66,6 +243,7 @@
       newGameID: gameID,
     });
     localStorage.setItem(gameIdStorageKey, gameID);
+    playerVariablesSync.cancel();
     clearPlayerIdentity();
     window.SugarCube.Engine.restart();
   };
@@ -81,7 +259,7 @@
     const variables = getPlayerVariables();
     if (!variables || !socket.connected || !joinedPlayerId || !playerToken) return;
 
-    socket.emit('player:variables:update', { variables });
+    playerVariablesSync.update(variables);
   };
 
   const restorePlayerVariables = (variables) => {
@@ -165,7 +343,14 @@
     syncPlayerVariables();
   });
 
+  document.addEventListener('focusout', (event) => {
+    if (event.target instanceof HTMLInputElement && event.target.id === 'player-name') {
+      playerVariablesSync.flush();
+    }
+  });
+
   if (window.jQuery) {
+    window.jQuery(document).on(':passageinit', () => playerVariablesSync.flush());
     window.jQuery(document).on(':passageend', syncPlayerVariables);
   }
 
@@ -230,6 +415,7 @@
     }
 
     socket.emit('game:reset:ack');
+    playerVariablesSync.cancel();
     restartForGame(payload.gameID, 'server game:reset event');
   });
 

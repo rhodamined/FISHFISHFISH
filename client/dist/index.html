@@ -102,6 +102,8 @@ var LZString={_keyStr:"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01234
 		<div id="init-loading"><div>Loading&hellip;</div></div>
 	</div>
 	<!-- UUID://F6F791C8-1A6F-44C7-B2D9-EA4EA48FB79B// --><tw-storydata name="FISHFISHFISH" startnode="2" creator="Tweego" creator-version="2.1.1+81d1d71" ifid="F6F791C8-1A6F-44C7-B2D9-EA4EA48FB79B" zoom="1" format="SugarCube" format-version="2.36.1" options="" hidden><style role="stylesheet" id="twine-user-stylesheet" type="text/twine-css"></style><script role="script" id="twine-user-script" type="text/twine-javascript"></script><tw-passagedata pid="1" name="StoryInit" tags="" position="100,100" size="100,100">/* Init global variables */\
+/* These are tested against the shared player variables contract to ensure that the client and server are in sync. */\
+/* See FISHFISHFISH/shared/player-variables.js for the shared contract. */\
 &lt;&lt;set $name to &quot;nobody&quot;&gt;&gt;
 &lt;&lt;set $strength to 1&gt;&gt;
 &lt;&lt;set $speed to 1&gt;&gt;
@@ -123,6 +125,7 @@ So new to the world.
 &lt;label for=&quot;player-name&quot;&gt;Welcome....&lt;/label&gt;
 
 &lt;input id=&quot;player-name&quot; type=&quot;text&quot; maxlength=&quot;8&quot; placeholder=&quot;Enter name here&quot; autofocus required&gt;
+&lt;p data-player-sync-status aria-live=&quot;polite&quot;&gt;&lt;/p&gt;
 
 &lt;div id=&quot;name-confirmation&quot; class=&quot;name-confirmation&quot;&gt;
   &lt;&lt;link &quot;&gt;That&#39;s my name!&quot; &quot;01-Fish-002&quot;&gt;&gt;&lt;&lt;/link&gt;&gt;

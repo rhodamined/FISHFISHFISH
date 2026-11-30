@@ -11,6 +11,10 @@ const playerVariablesContract = fs.readFileSync(
   path.resolve(clientDirectory, '../shared/player-variables.js'),
   'utf8',
 );
+const socketSyncCoordinator = fs.readFileSync(
+  path.join(clientDirectory, 'src/modules/socket_sync_coordinator.js'),
+  'utf8',
+);
 
 // Combine matching source files in filename order so every stylesheet and
 // script is included consistently in the generated client bundles.
@@ -25,7 +29,7 @@ const bundleSourceFiles = (sourceDirectory, extension) => fs.readdirSync(sourceD
 fs.mkdirSync(distDirectory, { recursive: true });
 fs.writeFileSync(
   path.join(distDirectory, 'client.js'),
-  `${playerVariablesContract}\n\n${bundleSourceFiles(path.join(clientDirectory, 'src/scripts'), '.js')}`,
+  `${playerVariablesContract}\n\n${socketSyncCoordinator}\n\n${bundleSourceFiles(path.join(clientDirectory, 'src/scripts'), '.js')}`,
 );
 fs.writeFileSync(
   path.join(distDirectory, 'client.css'),

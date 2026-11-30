@@ -9,8 +9,11 @@ joins and dashboard updates.
 ```text
 client/
   project/twee/       Twee story source
-  src/scripts/        Browser-side JavaScript
-  src/styles/         Browser-side CSS
+  src/
+    scripts/          Browser-side JavaScript
+    modules/
+      socket_sync_coordinator.js Debounced and acknowledged live socket updates
+    styles/           Browser-side CSS
   src/head-content.html
   build.js            Tweego build wrapper
   dist/               Generated story and client assets
