@@ -362,6 +362,7 @@ function registerSocketHandlers(
           playerId: claim.playerId,
           playerToken: claim.playerToken,
           variables: gameState.getPlayerVariables(claim.playerId),
+          currentFood: gameState.getCurrentFood(),
         });
         io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());
       } catch (error) {

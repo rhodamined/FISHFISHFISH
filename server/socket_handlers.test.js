@@ -73,6 +73,14 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
       speed: 1,
       status: 'init',
     }),
+    getCurrentFood: () => ({
+      name: 'Seaweed',
+      size: 1,
+      speedModifier: 1,
+      strengthModifier: 0,
+      mutationModifier: 0,
+      flavorText: 'A crisp bite.',
+    }),
     getDashboardState: () => ({
       gameID: 'ABC123',
       players: [{
@@ -107,6 +115,14 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
       strength: 1,
       speed: 1,
       status: 'init',
+    },
+    currentFood: {
+      name: 'Seaweed',
+      size: 1,
+      speedModifier: 1,
+      strengthModifier: 0,
+      mutationModifier: 0,
+      flavorText: 'A crisp bite.',
     },
   });
   assert.equal(socket.rooms.has('player:FISH1'), true);
@@ -354,6 +370,7 @@ test('prevents one socket from joining a second Player ID', async () => {
       speed: 1,
       status: 'init',
     }),
+    getCurrentFood: () => null,
     getDashboardState: () => ({ gameID: 'ABC123', players: [] }),
   };
   const socket = new TestSocket();

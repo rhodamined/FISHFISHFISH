@@ -76,6 +76,10 @@ in the [Player Card State Catalog](./docs/player-card-state-catalog.md).
 Whenever you add or change a player state, card appearance, or interaction,
 update that table in the same change.
 
+Story-level game phases and the state shared between the server and SugarCube
+are documented in the [Game State Catalog](./docs/game-state-catalog.md).
+Update it whenever a game phase or its synchronization behavior changes.
+
 ## Build and run
 
 Build the Tweego story, then start the server:

@@ -130,6 +130,7 @@
       sessionStorage.removeItem('fishfishfish.gameCode');
       sessionStorage.setItem('fishfishfish.playerToken', playerToken);
       restorePlayerVariables(response.variables);
+      window.SugarCube.State.variables.currentFood = response.currentFood ?? null;
       setJoinStatus(`Joined as player ${response.playerId}.`);
       window.SugarCube.Engine.play('01-Fish-001');
       const nameInput = document.querySelector('#player-name');
