@@ -6,6 +6,12 @@ const clientDirectory = __dirname;
 const distDirectory = path.join(clientDirectory, 'dist');
 const watch = process.argv.includes('--watch');
 
+// shared contract for player variables between the client and server, injected into the generated client bundle
+const playerVariablesContract = fs.readFileSync(
+  path.resolve(clientDirectory, '../shared/player-variables.js'),
+  'utf8',
+);
+
 // Combine matching source files in filename order so every stylesheet and
 // script is included consistently in the generated client bundles.
 const bundleSourceFiles = (sourceDirectory, extension) => fs.readdirSync(sourceDirectory, { withFileTypes: true })
@@ -19,7 +25,7 @@ const bundleSourceFiles = (sourceDirectory, extension) => fs.readdirSync(sourceD
 fs.mkdirSync(distDirectory, { recursive: true });
 fs.writeFileSync(
   path.join(distDirectory, 'client.js'),
-  bundleSourceFiles(path.join(clientDirectory, 'src/scripts'), '.js'),
+  `${playerVariablesContract}\n\n${bundleSourceFiles(path.join(clientDirectory, 'src/scripts'), '.js')}`,
 );
 fs.writeFileSync(
   path.join(distDirectory, 'client.css'),

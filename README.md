@@ -14,6 +14,8 @@ client/
   src/head-content.html
   build.js            Tweego build wrapper
   dist/               Generated story and client assets
+shared/
+  player-variables.js Shared player-variable defaults and keys
 dashboard/
   index.html          Live Player ID dashboard
   dashboard.js        Dashboard Socket.IO client

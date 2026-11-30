@@ -1,15 +1,11 @@
 const { randomInt, randomUUID } = require('node:crypto');
+// Shared player-variable defaults and keys are defined in shared/player-variables.js.
+const { defaults: DEFAULT_PLAYER_VARIABLES } = require('../../shared/player-variables');
 
 const GAME_ID_CHARACTERS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const FEEDING_CLICKS_PER_SIZE = 5;
 const MAX_FOOD_SIZE = 10;
 const PLAYER_CARD_STATES = new Set(['available', 'welcome']);
-const DEFAULT_PLAYER_VARIABLES = Object.freeze({
-  name: 'nobody',
-  strength: 1,
-  speed: 1,
-  status: 'init',
-});
 
 class GameState {
   constructor() {

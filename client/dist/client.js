@@ -1,4 +1,26 @@
 (() => {
+  const defaults = Object.freeze({
+    name: 'nobody',
+    strength: 1,
+    speed: 1,
+    status: 'init',
+  });
+  const contract = Object.freeze({
+    defaults,
+    keys: Object.freeze(Object.keys(defaults)),
+  });
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = contract;
+  }
+  globalThis.FishPlayerVariables = contract;
+})();
+
+
+(() => {
+  // The shared contract is in shared/player-variables.js and is prepended by client/build.js.
+  const playerVariableKeys = window.FishPlayerVariables.keys;
+
   // Update the story's connection indicator when it is present in the current passage.
   const setConnectionStatus = (message) => {
     const status = document.querySelector('[data-fish-connection]');
@@ -52,12 +74,7 @@
     const variables = window.SugarCube?.State?.variables;
     if (!variables) return null;
 
-    return {
-      name: variables.name,
-      strength: variables.strength,
-      speed: variables.speed,
-      status: variables.status,
-    };
+    return Object.fromEntries(playerVariableKeys.map((key) => [key, variables[key]]));
   };
 
   const syncPlayerVariables = () => {
@@ -69,12 +86,10 @@
 
   const restorePlayerVariables = (variables) => {
     if (!variables || typeof variables !== 'object' || Array.isArray(variables)) return;
-    Object.assign(window.SugarCube.State.variables, {
-      name: variables.name,
-      strength: variables.strength,
-      speed: variables.speed,
-      status: variables.status,
-    });
+    Object.assign(
+      window.SugarCube.State.variables,
+      Object.fromEntries(playerVariableKeys.map((key) => [key, variables[key]])),
+    );
   };
 
   // Ask the server to validate a code and join its matching player room.

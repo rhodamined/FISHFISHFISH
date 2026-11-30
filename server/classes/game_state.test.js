@@ -1,8 +1,26 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const GameState = require('./game_state');
+const { defaults: playerVariableDefaults } = require('../../shared/player-variables');
 
 const codes = Array.from({ length: 10 }, (_, index) => `FISH${index + 1}`);
+
+test('keeps SugarCube StoryInit player variables aligned with the shared contract', () => {
+  const storyInit = fs.readFileSync(
+    path.resolve(__dirname, '../../client/project/twee/00-Start.twee'),
+    'utf8',
+  );
+
+  for (const [key, value] of Object.entries(playerVariableDefaults)) {
+    const sugarCubeValue = typeof value === 'string' ? JSON.stringify(value) : String(value);
+    assert.ok(
+      storyInit.includes(`<<set $${key} to ${sugarCubeValue}>>`),
+      `StoryInit must initialize $${key} to ${sugarCubeValue}`,
+    );
+  }
+});
 
 test('stores ten unique player IDs and finds them case-insensitively', () => {
   const gameState = new GameState();

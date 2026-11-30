@@ -33,7 +33,7 @@ game state.
 |---|---|---|
 | Game phase | Story flow / dashboard interaction | Not currently stored as a separate field. |
 | Current food | Server game state | Persisted with the game; sent to players on join/reconnect and when feeding starts. |
-| Player variables | Server game state, synchronized from SugarCube | Persisted per player and returned on join/reconnect. |
+| Player variables | Server game state, synchronized from SugarCube | Defaults and supported keys are defined in `shared/player-variables.js`; values are persisted per player and returned on join/reconnect. Twine's `StoryInit` defaults are tested against this contract. |
 
 Update this catalog whenever a phase transition or server-to-story
 synchronization behavior changes. Update the [Player Card State Catalog](./player-card-state-catalog.md)

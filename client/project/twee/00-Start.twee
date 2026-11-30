@@ -4,6 +4,8 @@ FISHFISHFISH
 :: StoryInit
 
 /* Init global variables */\
+/* These are tested against the shared player variables contract to ensure that the client and server are in sync. */\
+/* See FISHFISHFISH/shared/player-variables.js for the shared contract. */\
 <<set $name to "nobody">>
 <<set $strength to 1>>
 <<set $speed to 1>>
