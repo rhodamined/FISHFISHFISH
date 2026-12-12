@@ -291,8 +291,9 @@ The initialized player variables `$name`, `$strength`, `$speed`, and `$status`
 are saved in the same JSON state. Name input updates are sent live; the client
 also synchronizes variables when a SugarCube passage changes. The server
 validates and saves each update before broadcasting the changed name to the
-dashboard. Rejoining restores the saved values, while starting a new game
-resets them to the story's `StoryInit` defaults.
+dashboard. Rejoining restores the saved values and sends players with a saved
+name to `01-Fish-002`; players without a saved name go to `01-Fish-001`.
+Starting a new game resets variables to the story's `StoryInit` defaults.
 
 ## Dashboard status
 
