@@ -8,7 +8,9 @@ Is this food?
   <<set $speed += $currentFood.speedModifier>>\
   <<set $status to "Eating">>\
 <</link>>
-<<link ">Don't eat this" "02-Did-Not-Eat">><</link>>
+<<link ">Don't eat this" "02-Did-Not-Eat">>
+  <<set $strength -= 1>>\
+<</link>>
 
 
 :: 02-Ate-It
@@ -39,5 +41,4 @@ You did not eat the $currentFood.name.
 
 You are so hungry.
 
-You lose one strength. 
-<<set $strength -= 1>>\
+You lost 1 strength... 
