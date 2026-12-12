@@ -59,7 +59,7 @@
 
         const enterCode = document.createElement('span');
         enterCode.className = 'instruction-text';
-        enterCode.textContent = 'ENTER CODE';
+        enterCode.textContent = 'ENTER';
 
         const playerId = document.createElement('strong');
         playerId.className = 'player-id';
@@ -68,7 +68,8 @@
 
         const joinPlayer = document.createElement('span');
         joinPlayer.className = 'instruction-text';
-        joinPlayer.textContent = `TO JOIN PLAYER ${index + 1}`;
+        joinPlayer.textContent = `TO JOIN`;
+        // joinPlayer.textContent = `TO JOIN PLAYER ${index + 1}`;
 
         instruction.append(enterCode, playerId, joinPlayer);
         card.append(instruction);
