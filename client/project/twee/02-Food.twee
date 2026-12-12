@@ -3,15 +3,48 @@
 
 Is this food?
 
-<<link ">Eat this" "02-Ate-It">><</link>>
-<<link ">Don't eat this" "01-Fish-002">><</link>>
+<<link "Eat this" "02-Ate-It">><</link>>
+<<link ">Don't eat this" "02-Did-Not-Eat">><</link>>
 
 
 :: 02-Ate-It
+<<set $status to "Eating">>\
+You ate the $currentFood.name. 
 
-Strength modifier: $currentFood.strengthModifier
-Speed modifier: $currentFood.speedModifier
-Mutation modifier: $currentFood.mutationModifier
-Flavor: $currentFood.flavorText
+$currentFood.flavorText
+
+<<if $currentFood.strengthModifier < 0>>
+  <<set _str to Math.abs($currentFood.strengthModifier)>>
+  <<set $strength += $currentFood.strengthModifier>>
+  You lose _str strength.
+
+  <<elseif $currentFood.strengthModifier > 0>>
+  <<set $strength += $currentFood.strengthModifier>>
+  You gain $currentFood.strengthModifier strength.
+<</if>>
+
+<<if $currentFood.speedModifier < 0>>
+  <<set _spd to Math.abs($currentFood.speedModifier)>>
+  <<set $speed += $currentFood.speedModifier>>
+  You lose _spd speed.
+
+  <<elseif $currentFood.speedModifier > 0>>
+  <<set $speed += $currentFood.speedModifier>>
+  You gain $currentFood.speedModifier speed.
+<</if>>
+/* Mutation modifier: $currentFood.mutationModifier */
+
+<<link ">Delicious" "00-Your-Stats">><</link>>
+<<link ">Oh no" "00-Your-Stats">><</link>>
 
 
+:: 02-Did-Not-Eat
+
+You did not eat the $currentFood.name.
+
+You are so hungry.
+
+You lose one strength. 
+<<set $strength -= 1>>\
+
+<<link ">I am so hungry" "00-Your-Stats">><</link>>

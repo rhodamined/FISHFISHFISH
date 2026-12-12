@@ -2,3 +2,4 @@
 Your name is $name.
 Strength: $strength
 Speed: $speed
+Status: $status
