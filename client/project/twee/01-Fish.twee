@@ -2,7 +2,7 @@
 You're a little baby fish.
 So new to the world. 
 
-<label for="player-name">Welcome....</label>
+<label for="player-name">What's your name?</label>
 
 <input id="player-name" type="text" maxlength="8" placeholder="Enter name here" autofocus required>
 <p data-player-sync-status aria-live="polite"></p>
@@ -13,6 +13,8 @@ So new to the world.
 
 
 :: 01-Fish-002
+Hi $name. 
+
 <<include "00-Your-Stats">>
 
 You are so hungry.

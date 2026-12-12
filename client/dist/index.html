@@ -117,20 +117,24 @@ CHOOSE YOUR FISH
   &lt;input id=&quot;player-id&quot; name=&quot;playerId&quot; type=&quot;text&quot; autocomplete=&quot;off&quot; required&gt;
   &lt;button type=&quot;submit&quot;&gt;This One&lt;/button&gt;
 &lt;/form&gt;
-&lt;p data-game-join-status aria-live=&quot;polite&quot;&gt;&lt;/p&gt;</tw-passagedata><tw-passagedata pid="3" name="00-Your-Stats" tags="" position="350,100" size="100,100">Your name is $name.
+&lt;p data-game-join-status aria-live=&quot;polite&quot;&gt;&lt;/p&gt;</tw-passagedata><tw-passagedata pid="3" name="00-Your-Stats" tags="" position="350,100" size="100,100">/* Your name is $name. */
+---------------------------
 Strength: $strength
 Speed: $speed
-Status: $status</tw-passagedata><tw-passagedata pid="4" name="01-Fish-001" tags="" position="475,100" size="100,100">You&#39;re a little baby fish.
+Status: $status
+---------------------------</tw-passagedata><tw-passagedata pid="4" name="01-Fish-001" tags="" position="475,100" size="100,100">You&#39;re a little baby fish.
 So new to the world. 
 
-&lt;label for=&quot;player-name&quot;&gt;Welcome....&lt;/label&gt;
+&lt;label for=&quot;player-name&quot;&gt;What&#39;s your name?&lt;/label&gt;
 
 &lt;input id=&quot;player-name&quot; type=&quot;text&quot; maxlength=&quot;8&quot; placeholder=&quot;Enter name here&quot; autofocus required&gt;
 &lt;p data-player-sync-status aria-live=&quot;polite&quot;&gt;&lt;/p&gt;
 
 &lt;div id=&quot;name-confirmation&quot; class=&quot;name-confirmation&quot;&gt;
   &lt;&lt;link &quot;&gt;That&#39;s my name!&quot; &quot;01-Fish-002&quot;&gt;&gt;&lt;&lt;/link&gt;&gt;
-&lt;/div&gt;</tw-passagedata><tw-passagedata pid="5" name="01-Fish-002" tags="" position="600,100" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+&lt;/div&gt;</tw-passagedata><tw-passagedata pid="5" name="01-Fish-002" tags="" position="600,100" size="100,100">Hi $name. 
+
+&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
 You are so hungry.</tw-passagedata><tw-passagedata pid="6" name="02-Food-001" tags="" position="725,100" size="100,100">($currentFood.name)
 
