@@ -6,7 +6,6 @@ So new to the world.
 
 <input id="player-name" type="text" maxlength="8" placeholder="Enter name here" autofocus required>
 <p data-player-sync-status aria-live="polite"></p>
-
 <div id="name-confirmation" class="name-confirmation">
   <<link ">That's my name!" "01-Fish-002">><</link>>
 </div>
@@ -15,6 +14,6 @@ So new to the world.
 :: 01-Fish-002
 Hi $name. 
 
-<<include "00-Your-Stats">>
+<<include "00-Your-Stats">>\
 
 You are so hungry.

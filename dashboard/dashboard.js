@@ -45,7 +45,7 @@
 
         const welcomeTitle = document.createElement('strong');
         welcomeTitle.className = 'welcome-title';
-        welcomeTitle.textContent = `WELCOME PLAYER ${index + 1}`;
+        welcomeTitle.textContent = `WELCOME FISH ${index + 1}`;
 
         const playerName = document.createElement('span');
         playerName.className = 'welcome-name';
