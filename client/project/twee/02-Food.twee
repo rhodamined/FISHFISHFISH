@@ -13,16 +13,16 @@ Is this food?
 
 :: 02-Ate-It
 <<include "00-Your-Stats">>
+<<set _str to Math.abs($currentFood.strengthModifier)>>\
+<<set _spd to Math.abs($currentFood.speedModifier)>>\
 You ate the $currentFood.name. 
 
 <<if $currentFood.strengthModifier < 0>>\
-  <<set _str to Math.abs($currentFood.strengthModifier)>>\
   You lose _str strength.\
   <<elseif $currentFood.strengthModifier > 0>>\
   You gain _str strength.\
 <</if>>\
 <<if $currentFood.speedModifier < 0>>\
-  <<set _spd to Math.abs($currentFood.speedModifier)>>\
   You lose _spd speed.\
   <<elseif $currentFood.speedModifier > 0>>\
   You gain _spd speed.\

@@ -142,16 +142,16 @@ Is this food?
   &lt;&lt;set $status to &quot;Eating&quot;&gt;&gt;\
 &lt;&lt;/link&gt;&gt;
 &lt;&lt;link &quot;&gt;Don&#39;t eat this&quot; &quot;02-Did-Not-Eat&quot;&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="7" name="02-Ate-It" tags="" position="850,100" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+&lt;&lt;set _str to Math.abs($currentFood.strengthModifier)&gt;&gt;\
+&lt;&lt;set _spd to Math.abs($currentFood.speedModifier)&gt;&gt;\
 You ate the $currentFood.name. 
 
 &lt;&lt;if $currentFood.strengthModifier &lt; 0&gt;&gt;\
-  &lt;&lt;set _str to Math.abs($currentFood.strengthModifier)&gt;&gt;\
   You lose _str strength.\
   &lt;&lt;elseif $currentFood.strengthModifier &gt; 0&gt;&gt;\
   You gain _str strength.\
 &lt;&lt;/if&gt;&gt;\
 &lt;&lt;if $currentFood.speedModifier &lt; 0&gt;&gt;\
-  &lt;&lt;set _spd to Math.abs($currentFood.speedModifier)&gt;&gt;\
   You lose _spd speed.\
   &lt;&lt;elseif $currentFood.speedModifier &gt; 0&gt;&gt;\
   You gain _spd speed.\
