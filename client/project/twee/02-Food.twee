@@ -3,7 +3,7 @@
 
 Is this food?
 
-<<link "Eat this" "02-Ate-It">><</link>>
+<<link ">Eat this" "02-Ate-It">><</link>>
 <<link ">Don't eat this" "02-Did-Not-Eat">><</link>>
 
 
@@ -13,27 +13,25 @@ You ate the $currentFood.name.
 
 $currentFood.flavorText
 
-<<if $currentFood.strengthModifier < 0>>
-  <<set _str to Math.abs($currentFood.strengthModifier)>>
-  <<set $strength += $currentFood.strengthModifier>>
+<<if $currentFood.strengthModifier < 0>>\
+  <<set _str to Math.abs($currentFood.strengthModifier)>>\
+  <<set $strength += $currentFood.strengthModifier>>\
   You lose _str strength.
 
-  <<elseif $currentFood.strengthModifier > 0>>
-  <<set $strength += $currentFood.strengthModifier>>
+  <<elseif $currentFood.strengthModifier > 0>>\
+  <<set $strength += $currentFood.strengthModifier>>\
   You gain $currentFood.strengthModifier strength.
-<</if>>
+<</if>>\
 
-<<if $currentFood.speedModifier < 0>>
-  <<set _spd to Math.abs($currentFood.speedModifier)>>
-  <<set $speed += $currentFood.speedModifier>>
+<<if $currentFood.speedModifier < 0>>\
+  <<set _spd to Math.abs($currentFood.speedModifier)>>\
+  <<set $speed += $currentFood.speedModifier>>\
   You lose _spd speed.
-
-  <<elseif $currentFood.speedModifier > 0>>
-  <<set $speed += $currentFood.speedModifier>>
+  <<elseif $currentFood.speedModifier > 0>>\
+  <<set $speed += $currentFood.speedModifier>>\
   You gain $currentFood.speedModifier speed.
-<</if>>
+<</if>>\
 /* Mutation modifier: $currentFood.mutationModifier */
-
 <<link ">Delicious" "00-Your-Stats">><</link>>
 <<link ">Oh no" "00-Your-Stats">><</link>>
 
