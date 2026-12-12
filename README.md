@@ -332,10 +332,10 @@ first initialized and whenever a new game starts, then saved in
 `writeStateToGSheet` helper is not wired into gameplay. Database-backed
 multi-instance coordination remains future work.
 
-The authenticated dashboard's **Feeding time** control selects a random,
-unserved food item and sends it to joined player clients. The selected size
-starts at `1` and increases after every five button clicks, up to size `10`.
-Click progress and served items are saved, so selections do not repeat during
-the current game.
+The authenticated dashboard's **Feeding time** control serves the next
+unserved food item in the order listed in the food worksheet and sends it to
+joined player clients. All sizes are served in that order, with no repeats.
+The next worksheet row and served items are saved, so progress continues after
+a server restart.
 Each client enters passage `02-Food-001`; choosing **Eat this** shows the
 selected item's strength, speed, and mutation modifiers plus its flavor text.

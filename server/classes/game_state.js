@@ -3,8 +3,6 @@ const { randomInt, randomUUID } = require('node:crypto');
 const { defaults: DEFAULT_PLAYER_VARIABLES } = require('../../shared/player-variables');
 
 const GAME_ID_CHARACTERS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-const FEEDING_CLICKS_PER_SIZE = 5;
-const MAX_FOOD_SIZE = 10;
 const PLAYER_CARD_STATES = new Set(['available', 'welcome']);
 
 class GameState {
@@ -13,7 +11,7 @@ class GameState {
     this.foodDatabase = [];
     this.currentFood = null;
     this.fedFoodIndexes = new Set();
-    this.feedingClickCount = 0;
+    this.nextFoodIndex = 0;
     this.gameID = null;
     this.issuedGameIDs = new Set();
   }
@@ -37,7 +35,7 @@ class GameState {
     this.foodDatabase = normalizedFoodDatabase;
     this.currentFood = null;
     this.fedFoodIndexes = new Set();
-    this.feedingClickCount = 0;
+    this.nextFoodIndex = 0;
     this.gameID = gameID;
     return gameID;
   }
@@ -99,12 +97,17 @@ class GameState {
       }
       normalizedFedFoodIndexes = new Set(state.fedFoodIndexes);
     }
-    const feedingClickCount = state.feedingClickCount
-      ?? Math.min(normalizedFedFoodIndexes.size, FEEDING_CLICKS_PER_SIZE * MAX_FOOD_SIZE);
-    if (!Number.isInteger(feedingClickCount)
-      || feedingClickCount < 0
-      || feedingClickCount > FEEDING_CLICKS_PER_SIZE * MAX_FOOD_SIZE) {
-      throw new Error('Saved game state contains an invalid feeding click count.');
+    const nextFoodIndex = state.nextFoodIndex
+      ?? normalizedFoodDatabase.findIndex((food, index) => (
+        food && !normalizedFedFoodIndexes.has(index)
+      ));
+    const normalizedNextFoodIndex = nextFoodIndex === -1
+      ? normalizedFoodDatabase.length
+      : nextFoodIndex;
+    if (!Number.isInteger(normalizedNextFoodIndex)
+      || normalizedNextFoodIndex < 0
+      || normalizedNextFoodIndex > normalizedFoodDatabase.length) {
+      throw new Error('Saved game state contains an invalid next food index.');
     }
 
     this.players = new Map(normalizedPlayers.map(({ playerId, color }, index) => [
@@ -122,7 +125,7 @@ class GameState {
     this.foodDatabase = normalizedFoodDatabase;
     this.currentFood = normalizedCurrentFood;
     this.fedFoodIndexes = normalizedFedFoodIndexes;
-    this.feedingClickCount = feedingClickCount;
+    this.nextFoodIndex = normalizedNextFoodIndex;
     this.gameID = state.gameID;
     this.issuedGameIDs.add(state.gameID);
   }
@@ -134,7 +137,7 @@ class GameState {
       foodDatabase: this.foodDatabase.map((food) => ({ ...food })),
       currentFood: this.currentFood ? { ...this.currentFood } : null,
       fedFoodIndexes: Array.from(this.fedFoodIndexes),
-      feedingClickCount: this.feedingClickCount,
+      nextFoodIndex: this.nextFoodIndex,
       players: Array.from(this.players, ([playerId, player]) => ({
         playerId,
         color: player.color,
@@ -238,17 +241,16 @@ class GameState {
   }
 
   chooseFoodForFeeding() {
-    const size = this.getNextFoodSize();
-    this.feedingClickCount = Math.min(this.feedingClickCount + 1, FEEDING_CLICKS_PER_SIZE * MAX_FOOD_SIZE);
-    const availableIndexes = this.foodDatabase
-      .map((food, index) => ({ food, index }))
-      .filter(({ food, index }) => food.size === size && !this.fedFoodIndexes.has(index))
-      .map(({ index }) => index);
-    if (availableIndexes.length === 0) return null;
+    while (this.nextFoodIndex < this.foodDatabase.length
+      && this.fedFoodIndexes.has(this.nextFoodIndex)) {
+      this.nextFoodIndex += 1;
+    }
+    if (this.nextFoodIndex >= this.foodDatabase.length) return null;
 
-    const foodIndex = availableIndexes[randomInt(availableIndexes.length)];
+    const foodIndex = this.nextFoodIndex;
     this.currentFood = { ...this.foodDatabase[foodIndex] };
     this.fedFoodIndexes.add(foodIndex);
+    this.nextFoodIndex += 1;
     return { ...this.currentFood };
   }
 
@@ -256,28 +258,11 @@ class GameState {
     return this.currentFood ? { ...this.currentFood } : null;
   }
 
-  getRemainingFoodCount(size) {
-    return this.foodDatabase.reduce((count, food, index) => (
-      count + (food.size === size && !this.fedFoodIndexes.has(index) ? 1 : 0)
-    ), 0);
-  }
-
-  hasFoodOfSize(size) {
-    return this.foodDatabase.some((food) => food.size === size);
-  }
-
-  getNextFoodSize() {
-    return Math.min(
-      Math.floor(this.feedingClickCount / FEEDING_CLICKS_PER_SIZE) + 1,
-      MAX_FOOD_SIZE,
-    );
-  }
-
   getFeedingState() {
     return {
       currentFood: this.getCurrentFood(),
       fedFoodIndexes: Array.from(this.fedFoodIndexes),
-      feedingClickCount: this.feedingClickCount,
+      nextFoodIndex: this.nextFoodIndex,
     };
   }
 
@@ -292,16 +277,16 @@ class GameState {
     )) || new Set(state.fedFoodIndexes).size !== state.fedFoodIndexes.length) {
       throw new Error('Feeding state contains invalid fed food indexes.');
     }
-    if (!Number.isInteger(state.feedingClickCount)
-      || state.feedingClickCount < 0
-      || state.feedingClickCount > FEEDING_CLICKS_PER_SIZE * MAX_FOOD_SIZE) {
-      throw new Error('Feeding state contains an invalid feeding click count.');
+    if (!Number.isInteger(state.nextFoodIndex)
+      || state.nextFoodIndex < 0
+      || state.nextFoodIndex > this.foodDatabase.length) {
+      throw new Error('Feeding state contains an invalid next food index.');
     }
     this.currentFood = state.currentFood
       ? this.normalizeFoodDatabase([state.currentFood])[0]
       : null;
     this.fedFoodIndexes = new Set(state.fedFoodIndexes);
-    this.feedingClickCount = state.feedingClickCount;
+    this.nextFoodIndex = state.nextFoodIndex;
   }
 
   areFoodItemsEqual(first, second) {

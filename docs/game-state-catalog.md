@@ -27,12 +27,21 @@ variable and opens the food passage. The selection is not part of the
 per-player variables (`name`, `strength`, `speed`, and `status`); it is shared
 game state.
 
+## Feeding order and progress
+
+The dashboard's **Feeding time** control serves food sequentially in the order
+of rows in the food worksheet, regardless of item size. Each worksheet row is
+served at most once per game. The server persists the next food index and the
+set of served rows so progress is retained after a restart. Starting a new
+game resets the cursor and served-row set. Older saves migrate to the first
+food row not recorded as served.
+
 ## State ownership
 
 | State | Owner | Persistence |
 |---|---|---|
 | Game phase | Story flow / dashboard interaction | Not currently stored as a separate field. |
-| Current food | Server game state | Persisted with the game; sent to players on join/reconnect and when feeding starts. |
+| Current food and feeding progress | Server game state | Current selection, next worksheet-row index, and served rows are persisted; current food is sent to players on join/reconnect and when feeding starts. |
 | Player variables | Server game state, synchronized from SugarCube | Defaults and supported keys are defined in `shared/player-variables.js`; values are persisted per player and returned on join/reconnect. Twine's `StoryInit` defaults are tested against this contract. |
 
 Update this catalog whenever a phase transition or server-to-story

@@ -151,7 +151,7 @@ function registerSocketHandlers(
       await pendingUpdate;
     });
 
-    // Choose, persist, and send a size-one food item to all currently joined players.
+    // Choose the next unserved food in sheet order and send it to joined players.
     socket.on('dashboard:feeding-time', async (acknowledge) => {
       if (typeof acknowledge !== 'function') acknowledge = () => {};
       if (!socket.data.dashboardAuthenticated) {
@@ -172,9 +172,12 @@ function registerSocketHandlers(
           acknowledge({ ok: false, error: 'reset_in_progress' });
           return;
         }
-        const size = gameState.getNextFoodSize();
         const previousFeedingState = gameState.getFeedingState();
         const food = gameState.chooseFoodForFeeding();
+        if (!food) {
+          acknowledge({ ok: false, error: 'no_food_available' });
+          return;
+        }
 
         try {
           await saveGameState(gameState.getPersistentState());
@@ -185,27 +188,16 @@ function registerSocketHandlers(
           return;
         }
 
-        if (!food) {
-          acknowledge({
-            ok: false,
-            error: 'no_food_available',
-            size,
-            feedingClickCount: gameState.feedingClickCount,
-          });
-          return;
-        }
-
         io.to('dashboard:admins').emit('dashboard:feeding-food', { food });
         for (const player of gameState.getDashboardState().players) {
           if (player.status === 'joined') {
-            io.to(`player:${player.playerId}`).emit('feeding:started', { food, size });
+            io.to(`player:${player.playerId}`).emit('feeding:started', { food, size: food.size });
           }
         }
         acknowledge({
           ok: true,
           food,
-          size,
-          feedingClickCount: gameState.feedingClickCount,
+          size: food.size,
         });
       };
 

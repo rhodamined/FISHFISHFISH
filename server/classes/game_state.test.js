@@ -210,7 +210,7 @@ test('restores persisted food database and rejects invalid food data', () => {
   assert.deepEqual(gameState.getFoodDatabase(), foodDatabase);
 });
 
-test('chooses only size-one food and persists the current selection', () => {
+test('chooses food in database order and persists progress without repeats', () => {
   const gameState = new GameState();
   const foods = [
     {
@@ -232,62 +232,45 @@ test('chooses only size-one food and persists the current selection', () => {
   ];
   gameState.startNewGame(codes, foods);
 
+  assert.deepEqual(gameState.chooseFoodForFeeding(), foods[0]);
+  assert.deepEqual(gameState.getCurrentFood(), foods[0]);
+  assert.deepEqual(gameState.getPersistentState().currentFood, foods[0]);
+  assert.equal(gameState.getPersistentState().nextFoodIndex, 1);
   assert.deepEqual(gameState.chooseFoodForFeeding(), foods[1]);
-  assert.deepEqual(gameState.getCurrentFood(), foods[1]);
-  assert.deepEqual(gameState.getPersistentState().currentFood, foods[1]);
-  assert.equal(gameState.getRemainingFoodCount(1), 0);
   assert.equal(gameState.chooseFoodForFeeding(), null);
-  assert.equal(gameState.hasFoodOfSize(1), true);
 
   const restored = new GameState();
   restored.restorePersistentState(gameState.getPersistentState());
   assert.deepEqual(restored.getCurrentFood(), foods[1]);
-  assert.equal(restored.getRemainingFoodCount(1), 0);
   assert.equal(restored.chooseFoodForFeeding(), null);
   restored.startNewGame(codes, foods);
   assert.equal(restored.getCurrentFood(), null);
-
-  const noEligibleFoods = new GameState();
-  noEligibleFoods.startNewGame(codes, [foods[0]]);
-  assert.equal(noEligibleFoods.chooseFoodForFeeding(), null);
-  assert.equal(noEligibleFoods.hasFoodOfSize(1), false);
 });
 
-test('advances food size after each five clicks and caps at size ten', () => {
+test('migrates a previous random-selection save to its first unserved food row', () => {
   const gameState = new GameState();
-  const foods = Array.from({ length: 10 }, (_, index) => ({
+  const foods = Array.from({ length: 4 }, (_, index) => ({
     name: `Food ${index + 1}`,
-    size: index + 1,
+    size: index % 2 + 1,
     speedModifier: 0,
     strengthModifier: 0,
     mutationModifier: 0,
     flavorText: `Flavor ${index + 1}`,
   }));
-  gameState.startNewGame(codes, foods);
+  gameState.restorePersistentState({
+    version: 1,
+    gameID: 'ABC123',
+    players: [{ playerId: 'FISH1', playerToken: null }],
+    foodDatabase: foods,
+    currentFood: foods[2],
+    fedFoodIndexes: [0, 2],
+    feedingClickCount: 2,
+  });
 
-  for (let click = 0; click < 5; click += 1) {
-    assert.equal(gameState.getNextFoodSize(), 1);
-    const food = gameState.chooseFoodForFeeding();
-    assert.equal(food?.size ?? null, click === 0 ? 1 : null);
-  }
-  assert.equal(gameState.getNextFoodSize(), 2);
-
-  for (let click = 0; click < 45; click += 1) {
-    const expectedSize = Math.min(Math.floor(click / 5) + 2, 10);
-    assert.equal(gameState.getNextFoodSize(), expectedSize);
-    const food = gameState.chooseFoodForFeeding();
-    assert.equal(food?.size ?? null, click % 5 === 0 ? expectedSize : null);
-  }
-  assert.equal(gameState.getNextFoodSize(), 10);
-  assert.equal(gameState.getFeedingState().feedingClickCount, 50);
-
-  const restored = new GameState();
-  restored.restorePersistentState(gameState.getPersistentState());
-  assert.equal(restored.getNextFoodSize(), 10);
-  assert.equal(restored.getFeedingState().feedingClickCount, 50);
-  restored.chooseFoodForFeeding();
-  assert.equal(restored.getFeedingState().feedingClickCount, 50);
-  assert.equal(restored.getNextFoodSize(), 10);
+  assert.equal(gameState.getPersistentState().nextFoodIndex, 1);
+  assert.deepEqual(gameState.chooseFoodForFeeding(), foods[1]);
+  assert.deepEqual(gameState.chooseFoodForFeeding(), foods[3]);
+  assert.equal(gameState.chooseFoodForFeeding(), null);
 });
 
 test('allows one player token per ID and reports dashboard status', () => {

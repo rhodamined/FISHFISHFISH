@@ -199,7 +199,7 @@ test('only the joined player can persist and broadcast initialized variables', a
   assert.equal(gameState.getDashboardState().players[0].playerName, 'Ada Lovelace');
 });
 
-test('authenticated feeding time advances size after five clicks without repeating food', async () => {
+test('authenticated feeding time sends each food in database order without repeats', async () => {
   let onConnection;
   const broadcasts = [];
   const io = {
@@ -212,7 +212,7 @@ test('authenticated feeding time advances size after five clicks without repeati
   const gameState = new GameState();
   const foods = Array.from({ length: 10 }, (_, index) => ({
     name: `Food ${index + 1}`,
-    size: index < 5 ? 1 : 2,
+    size: index + 1,
     speedModifier: 0,
     strengthModifier: index,
     mutationModifier: 0,
@@ -233,54 +233,38 @@ test('authenticated feeding time advances size after five clicks without repeati
   onConnection(dashboard);
   let response;
   await dashboard.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
-  await dashboard.handlers.get('dashboard:feeding-time')((result) => {
-    response = result;
-  });
-  assert.equal(response.ok, true);
-  assert.equal(response.size, 1);
-  const servedFoods = [response.food];
-  assert.deepEqual(savedStates.at(-1).currentFood, response.food);
-
-  for (let click = 1; click < 5; click += 1) {
+  for (let index = 0; index < foods.length; index += 1) {
     await dashboard.handlers.get('dashboard:feeding-time')((result) => {
       response = result;
     });
     assert.equal(response.ok, true);
-    assert.equal(response.size, 1);
-    servedFoods.push(response.food);
+    assert.deepEqual(response.food, foods[index]);
+    assert.equal(response.size, foods[index].size);
+    assert.deepEqual(savedStates.at(-1).currentFood, foods[index]);
+    assert.equal(savedStates.at(-1).nextFoodIndex, index + 1);
   }
-  assert.equal(new Set(servedFoods.map((food) => food.name)).size, 5);
-
-  await dashboard.handlers.get('dashboard:feeding-time')((result) => {
-    response = result;
-  });
-  assert.equal(response.ok, true);
-  assert.equal(response.size, 2);
-  assert.equal(servedFoods.some((food) => food.name === response.food.name), false);
-  assert.deepEqual(savedStates.at(-1).currentFood, response.food);
   assert.ok(broadcasts.some(({ room, event, payload }) => (
     room === 'player:FISH1' && event === 'feeding:started'
-      && payload.food.name === response.food.name
-      && payload.size === 2
+      && payload.food.name === foods[9].name
+      && payload.size === foods[9].size
   )));
   assert.equal(broadcasts.some(({ room, event }) => (
     room === 'player:FISH2' && event === 'feeding:started'
   )), false);
+
+  await dashboard.handlers.get('dashboard:feeding-time')((result) => {
+    response = result;
+  });
+  assert.deepEqual(response, { ok: false, error: 'no_food_available' });
+  assert.equal(savedStates.at(-1).nextFoodIndex, foods.length);
 });
 
-test('feeding time requires dashboard authentication and an eligible food item', async () => {
+test('feeding time requires dashboard authentication and available food', async () => {
   let onConnection;
   const io = { on: (_event, handler) => { onConnection = handler; } };
   const GameState = require('./classes/game_state');
   const gameState = new GameState();
-  gameState.startNewGame(['FISH1'], [{
-    name: 'Big kelp',
-    size: 2,
-    speedModifier: 0,
-    strengthModifier: 0,
-    mutationModifier: 0,
-    flavorText: 'Too big.',
-  }]);
+  gameState.startNewGame(['FISH1'], []);
   const dashboard = new TestSocket();
   registerHandlers(io, gameState);
   onConnection(dashboard);
@@ -295,12 +279,7 @@ test('feeding time requires dashboard authentication and an eligible food item',
   await dashboard.handlers.get('dashboard:feeding-time')((result) => {
     response = result;
   });
-  assert.deepEqual(response, {
-    ok: false,
-    error: 'no_food_available',
-    size: 1,
-    feedingClickCount: 1,
-  });
+  assert.deepEqual(response, { ok: false, error: 'no_food_available' });
 });
 
 test('restores player variables when the JSON-state save fails', async () => {

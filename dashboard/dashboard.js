@@ -151,7 +151,7 @@
     authenticate(passwordInput.value);
   });
 
-  // Ask the server to select a size-one food and send it to joined players.
+  // Ask the server to serve the next food in worksheet order.
   feedingTimeButton.addEventListener('click', () => {
     if (!authenticated) return;
 
@@ -161,14 +161,14 @@
       feedingTimeButton.disabled = !authenticated;
       if (timeoutError || !response?.ok) {
         feedingStatus.textContent = response?.error === 'no_food_available'
-          ? `No size ${response.size} food is available.`
+          ? 'No more food items are available.'
           : response?.error === 'state_save_failed'
             ? 'Could not save the feeding selection.'
             : 'Unable to start feeding time.';
         return;
       }
 
-      feedingStatus.textContent = `Feeding time! Size ${response.size}.`;
+      feedingStatus.textContent = `Feeding time! Size ${response.food.size}.`;
       renderFeedingFood(response.food);
     });
   });
