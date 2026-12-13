@@ -170,6 +170,18 @@ body {
   transition: background-color 160ms ease, border-color 160ms ease;
 }
 
+.player-card {
+  border-color: #004d8b;
+  background: #004d8b;
+  color: #ffffff;
+}
+
+.player-card.is-joined {
+  border-color: #3a3a3a;
+  background: #000000;
+  color: #dedede;
+}
+
 .info-card {
   align-self: start;
   height: clamp(150px, 20vw, 250px);
@@ -198,19 +210,28 @@ body {
 
 .welcome-content {
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 1rem;
+  justify-content: space-between;
   text-align: center;
 }
 
-.welcome-title {
+.player-image {
+  display: block;
+  width: 100%;
+  height: clamp(3rem, 8vw, 7rem);
+  flex: 0 1 auto;
+  object-fit: contain;
+}
+
+.welcome-status {
   font-size: clamp(1.25rem, 1vw, 1.5rem);
   letter-spacing: 0.04em;
 }
 
 .welcome-name {
+  flex: 0 0 auto;
   min-height: 1.5em;
   overflow-wrap: anywhere;
   font-size: clamp(1.4rem, 3vw, 2.75rem);

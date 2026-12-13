@@ -37,21 +37,29 @@
       playerSlot.className = 'player-slot';
 
       const card = document.createElement('article');
-      card.className = 'game-card';
+      card.className = `game-card player-card is-${player.status}`;
 
       if (player.cardState === 'welcome') {
         const welcome = document.createElement('div');
         welcome.className = 'welcome-content';
 
         const welcomeTitle = document.createElement('strong');
-        welcomeTitle.className = 'welcome-title';
-        welcomeTitle.textContent = `WELCOME FISH ${index + 1}`;
+        welcomeTitle.className = 'welcome-status';
+        // welcomeTitle.textContent = `STATUS: ${(player.playerVariableStatus || '').toUpperCase()}`;
+        welcomeTitle.textContent = `${(player.playerVariableStatus || '').toUpperCase()}`;
+
+        const playerImage = document.createElement('img');
+        playerImage.className = 'player-image';
+        playerImage.src = `/dashboard/img/${index + 1}.png`;
+        playerImage.alt = `Fish ${index + 1}`;
+        playerImage.loading = 'lazy';
 
         const playerName = document.createElement('span');
         playerName.className = 'welcome-name';
         playerName.textContent = player.playerName || '';
+        if (player.color) playerName.style.color = player.color;
 
-        welcome.append(welcomeTitle, playerName);
+        welcome.append(welcomeTitle, playerImage, playerName);
         card.append(welcome);
       } else {
         const instruction = document.createElement('div');

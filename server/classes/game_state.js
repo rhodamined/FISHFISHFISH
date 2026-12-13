@@ -371,7 +371,9 @@ class GameState {
 
     const normalized = {};
     for (const [key, defaultValue] of Object.entries(DEFAULT_PLAYER_VARIABLES)) {
-      const value = variables[key] ?? defaultValue;
+      const savedValue = variables[key] ?? defaultValue;
+      // Upgrade the previous StoryInit default when restoring or syncing old clients.
+      const value = key === 'status' && savedValue === 'init' ? 'welcome' : savedValue;
       if (typeof value !== typeof defaultValue
         || (typeof value === 'number' && !Number.isFinite(value))
         || (typeof value === 'string' && value.length > 80)) {
@@ -453,6 +455,7 @@ class GameState {
         color: player.color,
         cardState: player.cardState,
         playerName: player.variables.name,
+        playerVariableStatus: player.variables.status,
         status: player.playerToken ? 'joined' : 'available',
         connectionStatus: !player.playerToken
           ? 'not joined'

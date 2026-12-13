@@ -145,6 +145,7 @@ test('restores persisted game state with claims disconnected and preserves its G
     color: '#123456',
     cardState: 'welcome',
     playerName: '',
+    playerVariableStatus: 'welcome',
     status: 'joined',
     connectionStatus: 'disconnected',
   });
@@ -180,6 +181,27 @@ test('restores previous saved states without color fields', () => {
 
   assert.equal(gameState.getDashboardState().players[0].color, null);
   assert.deepEqual(gameState.getFoodDatabase(), []);
+});
+
+test('upgrades the previous initialized status value to welcome', () => {
+  const gameState = new GameState();
+  gameState.restorePersistentState({
+    version: 1,
+    gameID: 'ABC123',
+    players: [{
+      playerId: 'FISH1',
+      playerToken: 'existing-token',
+      variables: {
+        name: 'Ada',
+        strength: 1,
+        speed: 1,
+        status: 'init',
+      },
+    }],
+  });
+
+  assert.equal(gameState.getPlayerVariables('FISH1').status, 'welcome');
+  assert.equal(gameState.getDashboardState().players[0].playerVariableStatus, 'welcome');
 });
 
 test('restores persisted food database and rejects invalid food data', () => {
@@ -296,6 +318,7 @@ test('allows one player token per ID and reports dashboard status', () => {
     color: null,
     cardState: 'welcome',
     playerName: '',
+    playerVariableStatus: 'welcome',
     status: 'joined',
     connectionStatus: 'disconnected',
   });
@@ -304,6 +327,7 @@ test('allows one player token per ID and reports dashboard status', () => {
     color: null,
     cardState: 'available',
     playerName: 'nobody',
+    playerVariableStatus: 'welcome',
     status: 'available',
     connectionStatus: 'not joined',
   });
@@ -324,11 +348,12 @@ test('stores initialized player variables only for the active claim', () => {
     name: '',
     strength: 1,
     speed: 1,
-    status: 'init',
+    status: 'welcome',
   });
   assert.deepEqual(gameState.getPlayerVariables('FISH1'), variables);
   assert.equal(gameState.getDashboardState().players[0].cardState, 'welcome');
   assert.equal(gameState.getDashboardState().players[0].playerName, 'Ada Lovelace');
+  assert.equal(gameState.getDashboardState().players[0].playerVariableStatus, 'ready');
   assert.equal(gameState.setPlayerVariables('FISH1', 'wrong-token', variables), null);
   assert.throws(() => gameState.setPlayerVariables('FISH1', claim.playerToken, {
     ...variables,
@@ -369,6 +394,7 @@ test('persists and restores initialized player variables', () => {
     color: null,
     cardState: 'welcome',
     playerName: 'Ada',
+    playerVariableStatus: 'in-game',
     status: 'joined',
     connectionStatus: 'disconnected',
   });
@@ -408,6 +434,7 @@ test('reset preserves player IDs but invalidates player claims and tokens', () =
     color: '#ABCDEF',
     cardState: 'available',
     playerName: 'nobody',
+    playerVariableStatus: 'welcome',
     status: 'available',
     connectionStatus: 'not joined',
   });

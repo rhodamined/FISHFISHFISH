@@ -71,7 +71,7 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
       name: 'nobody',
       strength: 1,
       speed: 1,
-      status: 'init',
+      status: 'welcome',
     }),
     getCurrentFood: () => ({
       name: 'Seaweed',
@@ -87,6 +87,7 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
         playerId: 'FISH1',
         cardState: 'welcome',
         playerName: '',
+        playerVariableStatus: 'welcome',
         status: 'joined',
         connectionStatus: 'connected',
       }],
@@ -114,7 +115,7 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
       name: 'nobody',
       strength: 1,
       speed: 1,
-      status: 'init',
+      status: 'welcome',
     },
     currentFood: {
       name: 'Seaweed',
@@ -135,6 +136,7 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
         playerId: 'FISH1',
         cardState: 'welcome',
         playerName: '',
+        playerVariableStatus: 'welcome',
         status: 'joined',
         connectionStatus: 'connected',
       }],
@@ -320,7 +322,7 @@ test('restores player variables when the JSON-state save fails', async () => {
     name: '',
     strength: 1,
     speed: 1,
-    status: 'init',
+    status: 'welcome',
   });
   assert.equal(broadcasts.length, broadcastCountAfterJoin);
 });
@@ -347,7 +349,7 @@ test('prevents one socket from joining a second Player ID', async () => {
       name: 'nobody',
       strength: 1,
       speed: 1,
-      status: 'init',
+      status: 'welcome',
     }),
     getCurrentFood: () => null,
     getDashboardState: () => ({ gameID: 'ABC123', players: [] }),
@@ -630,7 +632,7 @@ test('authenticated new-game resets claims and notifies players', async () => {
     name: 'nobody',
     strength: 1,
     speed: 1,
-    status: 'init',
+    status: 'welcome',
   });
   assert.deepEqual(roomNotifications, [{
     room: 'player:FISH1',
@@ -727,6 +729,7 @@ test('marks a reconnect disconnected when saving its claim fails', async () => {
     color: null,
     cardState: 'welcome',
     playerName: 'nobody',
+    playerVariableStatus: 'welcome',
     status: 'joined',
     connectionStatus: 'disconnected',
   });

@@ -304,6 +304,12 @@ card shows:
 - **Connection status:** `Not connected` before a player joins, then
   `Connected` or `Disconnected` as the player's socket state changes.
 
+Available player cards have a turquoise background. When a player joins, that
+card changes to black and displays the matching numbered image from
+`dashboard/img/`. Joined cards show the player's live `$status` as `STATUS: …`
+at the top and the player's name at the bottom, with the image between them.
+The initial `$status` value is `welcome`.
+
 On desktop, the player cards are arranged in a four-column, three-row grid.
 The first four players are on the top row; the middle row has players 5 and 6
 on either side of a centered **Info Card** spanning two columns; the final

@@ -9,7 +9,7 @@ FISHFISHFISH
 <<set $name to "nobody">>
 <<set $strength to 1>>
 <<set $speed to 1>>
-<<set $status to "init">>
+<<set $status to "welcome">>
 <<set $currentFood to null>>
 
 :: StoryData
