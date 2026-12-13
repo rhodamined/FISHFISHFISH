@@ -91,6 +91,16 @@
 
       playerSlot.append(card, statuses);
       grid.append(playerSlot);
+
+      if (index === 4) {
+        const infoCard = document.createElement('article');
+        infoCard.className = 'game-card info-card';
+
+        const infoTitle = document.createElement('h2');
+        infoTitle.textContent = 'FISH GAME';
+        infoCard.append(infoTitle);
+        grid.append(infoCard);
+      }
     });
     applyStatusDisplayMode(currentStatusDisplayMode);
   };

@@ -149,7 +149,7 @@ body {
 
 .game-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(0.65rem, 1.5vw, 1.25rem);
 }
 
@@ -168,6 +168,23 @@ body {
   background: #171717;
   box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
   transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.info-card {
+  align-self: start;
+  height: clamp(150px, 20vw, 250px);
+  grid-column: span 2;
+  align-items: center;
+  border-color: #000000;
+  background: #000000;
+  text-align: center;
+}
+
+.info-card h2 {
+  margin: 0;
+  color: #dddddd;
+  font-size: clamp(4.25rem, 2vw, 1.75rem);
+  letter-spacing: 0.06em;
 }
 
 .player-instruction {
@@ -276,6 +293,22 @@ body {
 
 .connection-status.is-disconnected::before {
   background: #d7a747;
+}
+
+@media (max-width: 760px) {
+  .game-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 420px) {
+  .game-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .info-card {
+    grid-column: auto;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
