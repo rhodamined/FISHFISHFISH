@@ -5,9 +5,7 @@
   const authStatus = document.querySelector('#dashboard-auth-status');
   const socketStatus = document.querySelector('#socket-status');
   const newGameButton = document.querySelector('#new-game-button');
-  const feedingControls = document.querySelector('#feeding-controls');
   const feedingTimeButton = document.querySelector('#feeding-time-button');
-  const feedingFood = document.querySelector('#feeding-food');
   const feedingStatus = document.querySelector('#feeding-status');
   const gameIdInfo = document.querySelector('#game-id-info');
   const gameIdDisplay = document.querySelector('#game-id');
@@ -16,6 +14,7 @@
   const statusDisplayStatus = document.querySelector('#status-display-status');
   const statusDisplayModes = new Set(['full', 'dots', 'hidden']);
   let currentStatusDisplayMode = 'full';
+  let currentFood = null;
 
   const applyStatusDisplayMode = (mode) => {
     if (!statusDisplayModes.has(mode)) return;
@@ -46,7 +45,7 @@
         const welcomeTitle = document.createElement('strong');
         welcomeTitle.className = 'welcome-status';
         // welcomeTitle.textContent = `STATUS: ${(player.playerVariableStatus || '').toUpperCase()}`;
-        welcomeTitle.textContent = `${(player.playerVariableStatus || '').toUpperCase()}`;
+        welcomeTitle.textContent = `> ${(player.playerVariableStatus || '').toUpperCase()}`;
 
         const playerImage = document.createElement('img');
         playerImage.className = 'player-image';
@@ -105,12 +104,20 @@
         infoCard.className = 'game-card info-card';
 
         const infoTitle = document.createElement('h2');
+        infoTitle.id = 'info-card-title';
         infoTitle.textContent = 'FISH GAME';
         infoCard.append(infoTitle);
+
+        const infoFood = document.createElement('p');
+        infoFood.id = 'feeding-food';
+        infoFood.setAttribute('role', 'status');
+        infoFood.setAttribute('aria-live', 'polite');
+        infoCard.append(infoFood);
         grid.append(infoCard);
       }
     });
     applyStatusDisplayMode(currentStatusDisplayMode);
+    renderFeedingFood(currentFood);
   };
 
   if (typeof window.io !== 'function') {
@@ -132,7 +139,7 @@
         authenticated = false;
         dashboardPassword = '';
         loginForm.hidden = false;
-        feedingControls.hidden = true;
+        feedingTimeButton.hidden = true;
         newGameButton.disabled = true;
         feedingTimeButton.disabled = true;
         gameIdInfo.hidden = true;
@@ -148,7 +155,7 @@
       dashboardPassword = password;
       passwordInput.value = '';
       loginForm.hidden = true;
-      feedingControls.hidden = false;
+      feedingTimeButton.hidden = false;
       gameIdInfo.hidden = false;
       statusDisplayControl.hidden = false;
       statusDisplayMode.disabled = false;
@@ -192,7 +199,11 @@
   });
 
   const renderFeedingFood = (food) => {
-    feedingFood.textContent = food?.name || '';
+    currentFood = food ? { ...food } : null;
+    const infoFood = document.querySelector('#feeding-food');
+    const infoTitle = document.querySelector('#info-card-title');
+    if (infoFood) infoFood.textContent = currentFood?.name || '';
+    if (infoTitle) infoTitle.hidden = Boolean(currentFood);
   };
 
   statusDisplayMode.addEventListener('change', () => {
@@ -231,7 +242,7 @@
       newGameButton.disabled = !authenticated;
       feedingTimeButton.disabled = !authenticated;
       if (!timeoutError && response?.ok) {
-        feedingFood.textContent = '';
+        renderFeedingFood(null);
         feedingStatus.textContent = '';
       }
       authStatus.textContent = timeoutError || !response?.ok
@@ -251,7 +262,7 @@
     if (dashboardPassword) authenticate(dashboardPassword);
     else {
       loginForm.hidden = false;
-      feedingControls.hidden = true;
+      feedingTimeButton.hidden = true;
       authStatus.textContent = 'Enter the dashboard password to view player IDs.';
     }
   });
@@ -271,7 +282,7 @@
     authenticated = false;
     newGameButton.disabled = true;
     feedingTimeButton.disabled = true;
-    feedingControls.hidden = true;
+    feedingTimeButton.hidden = true;
     renderFeedingFood(null);
     feedingStatus.textContent = '';
     gameIdInfo.hidden = true;
