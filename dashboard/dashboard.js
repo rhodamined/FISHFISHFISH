@@ -47,18 +47,28 @@
         // welcomeTitle.textContent = `STATUS: ${(player.playerVariableStatus || '').toUpperCase()}`;
         welcomeTitle.textContent = `> ${(player.playerVariableStatus || '').toUpperCase()}`;
 
-        const playerImage = document.createElement('img');
-        playerImage.className = 'player-image';
-        playerImage.src = `/dashboard/img/${index + 1}.png`;
-        playerImage.alt = `Fish ${index + 1}`;
-        playerImage.loading = 'lazy';
+        // const playerImage = document.createElement('img');
+        // playerImage.className = 'player-image';
+        // playerImage.src = `/dashboard/img/${index + 1}.png`;
+        // playerImage.alt = `Fish ${index + 1}`;
+        // playerImage.loading = 'lazy';
+
+        const playerVideo = document.createElement('video');
+        playerVideo.className = 'player-video';
+        playerVideo.src = '/dashboard/video/1.mp4';
+        playerVideo.autoplay = true;
+        playerVideo.loop = true;
+        playerVideo.muted = true;
+        playerVideo.playsInline = true;
+        playerVideo.setAttribute('aria-label', `Fish ${index + 1}`);
 
         const playerName = document.createElement('span');
         playerName.className = 'welcome-name';
         playerName.textContent = player.playerName || '';
         if (player.color) playerName.style.color = player.color;
 
-        welcome.append(welcomeTitle, playerImage, playerName);
+        // welcome.append(welcomeTitle, playerImage, playerName);
+        welcome.append(welcomeTitle, playerVideo, playerName);
         card.append(welcome);
       } else {
         const instruction = document.createElement('div');
