@@ -304,6 +304,12 @@ card shows:
 - **Connection status:** `Not connected` before a player joins, then
   `Connected` or `Disconnected` as the player's socket state changes.
 
+On desktop, the player cards are arranged in a four-column, three-row grid.
+The first four players are on the top row; the middle row has players 5 and 6
+on either side of a centered **Info Card** spanning two columns; the final
+four players are on the bottom row. The Info Card matches the player cards'
+height. On narrower screens, the grid adapts to two columns or a single column.
+
 The dashboard subscribes with `dashboard:subscribe` and receives the Game ID
 and Player ID state through `dashboard:state`. The server broadcasts changes
 to connected dashboard clients.
