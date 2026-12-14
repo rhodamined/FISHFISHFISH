@@ -1,4 +1,5 @@
 :: 02-Food-001
+<<set $status to "hungry">>\
  ($currentFood.name)
 
 Is this food?
@@ -10,6 +11,7 @@ Is this food?
 <</link>>
 <<link ">Don't eat this" "02-Did-Not-Eat">>
   <<set $strength -= 1>>\
+  <<set $status to "Not Eating">>\
 <</link>>
 
 

@@ -1,4 +1,5 @@
 :: 01-Fish-001
+<<set $status to "welcome">>\
 You're a little baby fish.
 So new to the world. 
 

@@ -122,7 +122,8 @@ CHOOSE YOUR FISH
 Strength: $strength
 Speed: $speed
 Status: $status
----------------------------</tw-passagedata><tw-passagedata pid="4" name="01-Fish-001" tags="" position="475,100" size="100,100">You&#39;re a little baby fish.
+---------------------------</tw-passagedata><tw-passagedata pid="4" name="01-Fish-001" tags="" position="475,100" size="100,100">&lt;&lt;set $status to &quot;welcome&quot;&gt;&gt;\
+You&#39;re a little baby fish.
 So new to the world. 
 
 &lt;label for=&quot;player-name&quot;&gt;What&#39;s your name?&lt;/label&gt;
@@ -135,7 +136,8 @@ So new to the world.
 
 &lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
 
-You are so hungry.</tw-passagedata><tw-passagedata pid="6" name="02-Food-001" tags="" position="725,100" size="100,100">($currentFood.name)
+You are so hungry.</tw-passagedata><tw-passagedata pid="6" name="02-Food-001" tags="" position="725,100" size="100,100">&lt;&lt;set $status to &quot;hungry&quot;&gt;&gt;\
+ ($currentFood.name)
 
 Is this food?
 
@@ -146,6 +148,7 @@ Is this food?
 &lt;&lt;/link&gt;&gt;
 &lt;&lt;link &quot;&gt;Don&#39;t eat this&quot; &quot;02-Did-Not-Eat&quot;&gt;&gt;
   &lt;&lt;set $strength -= 1&gt;&gt;\
+  &lt;&lt;set $status to &quot;Not Eating&quot;&gt;&gt;\
 &lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="7" name="02-Ate-It" tags="" position="850,100" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 &lt;&lt;set _str to Math.abs($currentFood.strengthModifier)&gt;&gt;\
 &lt;&lt;set _spd to Math.abs($currentFood.speedModifier)&gt;&gt;\
