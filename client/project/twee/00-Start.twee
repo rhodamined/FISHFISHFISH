@@ -23,13 +23,23 @@ FISHFISHFISH
 }
 
 :: Start
-<p data-fish-connection>Connecting to game server...</p>
 
-CHOOSE YOUR FISH
+
+<pre>\><((">  ><((">  ><((">  ><(("></pre>
+
+W E L C O M E
+
+T O
+>F I S H  
+>>G A M E 
+
+---
+
+Enter code to join!
 
 <form id="game-join-form">
-  /* <label for="player-id">Player ID</label> */
-  <input id="player-id" name="playerId" type="text" autocomplete="off" required>
-  <button type="submit">This One</button>
+  <input id="player-id" name="playerId" maxlength="8" type="text" autocomplete="off" required>
+  
+  <button id="player-id-button" type="submit">This One</button>
 </form>
 <p data-game-join-status aria-live="polite"></p>
