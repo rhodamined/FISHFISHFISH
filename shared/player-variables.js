@@ -3,6 +3,7 @@
     name: 'nobody',
     strength: 1,
     speed: 1,
+    mutation: 0,
     status: 'welcome',
   });
   const contract = Object.freeze({

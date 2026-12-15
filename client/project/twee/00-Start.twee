@@ -9,8 +9,10 @@ FISHFISHFISH
 <<set $name to "nobody">>
 <<set $strength to 1>>
 <<set $speed to 1>>
+<<set $mutation to 0>>
 <<set $status to "welcome">>
 <<set $currentFood to null>>
+<<set $foodHistory to "">>
 
 :: StoryData
 {

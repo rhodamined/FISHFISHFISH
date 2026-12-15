@@ -12,6 +12,32 @@ function registerSocketHandlers(
 ) {
   let gameResetInProgress = false;
   let gameStateWrites = Promise.resolve();
+  const playerHasStartedRun = (playerId) => (
+    typeof gameState.hasPlayerStartedRun === 'function'
+      ? gameState.hasPlayerStartedRun(playerId)
+      : true
+  );
+  const playerIsAlive = (playerId) => (
+    typeof gameState.isPlayerAlive === 'function'
+      ? gameState.isPlayerAlive(playerId)
+      : true
+  );
+  const getPlayerPassage = (playerId, mode) => {
+    if (typeof gameState.getPlayerLifecycle !== 'function') return undefined;
+    const lifecycle = gameState.getPlayerLifecycle(playerId);
+    if (!lifecycle?.hasStartedRun) return '01-Fish-001';
+    if (!lifecycle.alive) return '01-Death-001';
+    if (['feeding-1', 'feeding-2'].includes(mode.id)
+      && !gameState.getPlayerPendingFood(playerId)) {
+      const status = gameState.getPlayerVariables(playerId)?.status;
+      if (status === 'Eating' || status === 'Not Eating') {
+        return mode.id === 'feeding-1'
+          ? status === 'Eating' ? '02-Ate-It' : '02-Did-Not-Eat'
+          : status === 'Eating' ? '03-Ate-It' : '03-Did-Not-Eat';
+      }
+    }
+    return mode.passage || '01-Fish-002';
+  };
 
   // Register the per-client connection lifecycle and initial readiness event.
   io.on('connection', (socket) => {
@@ -154,6 +180,135 @@ function registerSocketHandlers(
       await pendingUpdate;
     });
 
+    socket.on('player:run:start', async (payload, acknowledge) => {
+      if (typeof acknowledge !== 'function') return;
+      if (!joinedPlayerId || !joinedPlayerToken) {
+        acknowledge({ ok: false, error: 'not_joined' });
+        return;
+      }
+      if (gameResetInProgress) {
+        acknowledge({ ok: false, error: 'reset_in_progress' });
+        return;
+      }
+      if (typeof saveGameState !== 'function'
+        || typeof gameState.startPlayerRun !== 'function') {
+        acknowledge({ ok: false, error: 'run_start_unavailable' });
+        return;
+      }
+
+      const playerId = joinedPlayerId;
+      const startRun = async () => {
+        if (gameResetInProgress) {
+          acknowledge({ ok: false, error: 'reset_in_progress' });
+          return;
+        }
+        const previousFeedingTwoState = gameState.getFeedingTwoState?.();
+        const result = gameState.startPlayerRun(playerId, payload?.name);
+        if (!result.ok) {
+          acknowledge(result);
+          return;
+        }
+
+        const mode = gameState.getModeState();
+        let currentFood = null;
+        if (mode.id === 'feeding-1') {
+          currentFood = gameState.getCurrentFood();
+          if (currentFood) gameState.setPlayerPendingFood(playerId, mode.id, currentFood);
+        } else if (mode.id === 'feeding-2') {
+          gameState.resetPlayerFeedingTwoEncountered(playerId);
+          currentFood = gameState.offerFeedingTwoFood(playerId);
+          if (currentFood) gameState.setPlayerPendingFood(playerId, mode.id, currentFood);
+        }
+        const passage = mode.id === 'combat-1'
+          ? '04-Combat-New-Life-001'
+          : mode.passage || '01-Fish-002';
+
+        try {
+          await saveGameState(gameState.getPersistentState());
+        } catch (error) {
+          gameState.restorePlayerRunSnapshot(playerId, result.previousState);
+          if (previousFeedingTwoState) {
+            gameState.restoreFeedingTwoState(previousFeedingTwoState);
+          }
+          console.error(`[Game ${gameState.gameID}] Unable to persist new run for ${playerId}.`, error);
+          acknowledge({ ok: false, error: 'state_save_failed' });
+          return;
+        }
+
+        io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());
+        acknowledge({
+          ok: true,
+          variables: gameState.getPlayerVariables(playerId),
+          lifecycle: gameState.getPlayerLifecycle(playerId),
+          currentFood,
+          mode,
+          passage,
+        });
+      };
+
+      const pendingUpdate = gameStateWrites.then(startRun, startRun);
+      gameStateWrites = pendingUpdate.catch(() => {});
+      await pendingUpdate;
+    });
+
+    socket.on('player:food:resolve', async (payload, acknowledge) => {
+      if (typeof acknowledge !== 'function') return;
+      if (!joinedPlayerId || !joinedPlayerToken) {
+        acknowledge({ ok: false, error: 'not_joined' });
+        return;
+      }
+      if (gameResetInProgress) {
+        acknowledge({ ok: false, error: 'reset_in_progress' });
+        return;
+      }
+      if (typeof saveGameState !== 'function'
+        || typeof gameState.resolvePlayerFood !== 'function') {
+        acknowledge({ ok: false, error: 'food_choice_unavailable' });
+        return;
+      }
+
+      const playerId = joinedPlayerId;
+      const resolveFood = async () => {
+        if (gameResetInProgress) {
+          acknowledge({ ok: false, error: 'reset_in_progress' });
+          return;
+        }
+        const result = gameState.resolvePlayerFood(
+          playerId,
+          payload?.action,
+          payload?.food,
+        );
+        if (!result.ok) {
+          acknowledge(result);
+          return;
+        }
+
+        try {
+          await saveGameState(gameState.getPersistentState());
+        } catch (error) {
+          gameState.restorePlayerRunSnapshot(playerId, result.previousState);
+          console.error(`[Game ${gameState.gameID}] Unable to persist food choice for ${playerId}.`, error);
+          acknowledge({ ok: false, error: 'state_save_failed' });
+          return;
+        }
+
+        io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());
+        acknowledge({
+          ok: true,
+          action: result.action,
+          food: result.food,
+          dead: result.dead,
+          passage: result.passage,
+          variables: result.variables,
+          lifecycle: result.lifecycle,
+        });
+      };
+
+      const pendingUpdate = gameStateWrites.then(resolveFood, resolveFood);
+      gameStateWrites = pendingUpdate.catch(() => {});
+      await pendingUpdate;
+    });
+
     // Validate, persist, and broadcast an authenticated dashboard mode transition.
     socket.on('dashboard:mode:set', async (payload, acknowledge) => {
       if (typeof acknowledge !== 'function') return;
@@ -177,6 +332,12 @@ function registerSocketHandlers(
         }
 
         const previousModeState = gameState.getModeTransitionState();
+        const previousPlayerStates = typeof gameState.getPlayerRunSnapshot === 'function'
+          ? new Map(gameState.getDashboardState().players.map((player) => [
+            player.playerId,
+            gameState.getPlayerRunSnapshot(player.playerId),
+          ]))
+          : null;
         const result = gameState.setMode(payload?.modeId);
         if (!result.ok) {
           acknowledge(result);
@@ -191,11 +352,24 @@ function registerSocketHandlers(
           ? gameState.chooseFoodForFeeding()
           : null;
         const feedingTwoOffers = {};
-        if (result.mode.id === 'feeding-2') {
-          for (const player of gameState.getDashboardState().players) {
-            if (player.status !== 'joined') continue;
+        const players = gameState.getDashboardState().players;
+        if (result.mode.id === 'feeding-1') {
+          for (const player of players) {
+            if (player.status !== 'joined'
+              || !playerHasStartedRun(player.playerId)
+              || !playerIsAlive(player.playerId)) continue;
+            if (food) gameState.setPlayerPendingFood(player.playerId, result.mode.id, food);
+          }
+        } else if (result.mode.id === 'feeding-2') {
+          for (const player of players) {
+            if (player.status !== 'joined'
+              || !playerHasStartedRun(player.playerId)
+              || !playerIsAlive(player.playerId)) continue;
             const offer = gameState.offerFeedingTwoFood(player.playerId);
-            if (offer) feedingTwoOffers[player.playerId] = offer;
+            if (offer) {
+              gameState.setPlayerPendingFood(player.playerId, result.mode.id, offer);
+              feedingTwoOffers[player.playerId] = offer;
+            }
           }
         }
         const progress = gameState.getFeedingProgress();
@@ -203,6 +377,11 @@ function registerSocketHandlers(
           await saveGameState(gameState.getPersistentState());
         } catch (error) {
           gameState.restoreModeTransitionState(previousModeState);
+          if (previousPlayerStates) {
+            for (const [playerId, previousState] of previousPlayerStates) {
+              gameState.restorePlayerRunSnapshot(playerId, previousState);
+            }
+          }
           console.error(`[Game ${gameState.gameID}] Unable to persist mode transition.`, error);
           acknowledge({ ok: false, error: 'state_save_failed' });
           return;
@@ -213,12 +392,19 @@ function registerSocketHandlers(
         io.to('dashboard:admins').emit('dashboard:feeding-food', { food, progress });
         io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());
         for (const player of gameState.getDashboardState().players) {
-          if (player.status === 'joined') {
+          if (player.status === 'joined' && playerIsAlive(player.playerId)) {
             io.to(`player:${player.playerId}`).emit('game:mode:changed', {
               mode,
               food: mode.id === 'feeding-2'
                 ? gameState.getPlayerFeedingTwoFood(player.playerId)
                 : food,
+              playerPassage: mode.passage,
+            });
+          } else if (player.status === 'joined' && !playerHasStartedRun(player.playerId)) {
+            io.to(`player:${player.playerId}`).emit('game:mode:changed', {
+              mode,
+              food: null,
+              playerPassage: '01-Fish-001',
             });
           }
         }
@@ -269,8 +455,16 @@ function registerSocketHandlers(
         }
         if (modeId === 'feeding-2') {
           const previousFeedingTwoState = gameState.getFeedingTwoState();
+          const previousPlayerStates = typeof gameState.getPlayerRunSnapshot === 'function'
+            ? new Map(gameState.getDashboardState().players.map((player) => [
+              player.playerId,
+              gameState.getPlayerRunSnapshot(player.playerId),
+            ]))
+            : null;
           const joinedPlayerIds = gameState.getDashboardState().players
-            .filter((player) => player.status === 'joined')
+            .filter((player) => player.status === 'joined'
+              && playerHasStartedRun(player.playerId)
+              && playerIsAlive(player.playerId))
             .map((player) => player.playerId);
           const result = gameState.advanceFeedingTwo(joinedPlayerIds);
           if (!result.changed) {
@@ -283,10 +477,18 @@ function registerSocketHandlers(
             return;
           }
 
+          for (const [playerId, food] of Object.entries(result.offers)) {
+            gameState.setPlayerPendingFood(playerId, 'feeding-2', food);
+          }
           try {
             await saveGameState(gameState.getPersistentState());
           } catch (error) {
             gameState.restoreFeedingTwoState(previousFeedingTwoState);
+            if (previousPlayerStates) {
+              for (const [playerId, previousState] of previousPlayerStates) {
+                gameState.restorePlayerRunSnapshot(playerId, previousState);
+              }
+            }
             console.error(`[Game ${gameState.gameID}] Unable to persist Feeding 2 offers.`, error);
             acknowledge({ ok: false, error: 'state_save_failed' });
             return;
@@ -312,10 +514,23 @@ function registerSocketHandlers(
         }
 
         const previousFeedingState = gameState.getFeedingState();
+        const previousPlayerStates = typeof gameState.getPlayerRunSnapshot === 'function'
+          ? new Map(gameState.getDashboardState().players.map((player) => [
+            player.playerId,
+            gameState.getPlayerRunSnapshot(player.playerId),
+          ]))
+          : null;
         const food = gameState.chooseFoodForFeeding();
         if (!food) {
           acknowledge({ ok: false, error: 'no_food_available' });
           return;
+        }
+        for (const player of gameState.getDashboardState().players) {
+          if (player.status === 'joined'
+            && playerHasStartedRun(player.playerId)
+            && playerIsAlive(player.playerId)) {
+            gameState.setPlayerPendingFood(player.playerId, 'feeding-1', food);
+          }
         }
         const progress = gameState.getFeedingProgress();
 
@@ -323,6 +538,11 @@ function registerSocketHandlers(
           await saveGameState(gameState.getPersistentState());
         } catch (error) {
           gameState.restoreFeedingState(previousFeedingState);
+          if (previousPlayerStates) {
+            for (const [playerId, previousState] of previousPlayerStates) {
+              gameState.restorePlayerRunSnapshot(playerId, previousState);
+            }
+          }
           console.error(`[Game ${gameState.gameID}] Unable to persist feeding selection.`, error);
           acknowledge({ ok: false, error: 'state_save_failed' });
           return;
@@ -330,7 +550,9 @@ function registerSocketHandlers(
 
         io.to('dashboard:admins').emit('dashboard:feeding-food', { food, progress });
         for (const player of gameState.getDashboardState().players) {
-          if (player.status === 'joined') {
+          if (player.status === 'joined'
+            && playerHasStartedRun(player.playerId)
+            && playerIsAlive(player.playerId)) {
             io.to(`player:${player.playerId}`).emit('feeding:food', {
               modeId: 'feeding-1',
               food,
@@ -482,7 +704,10 @@ function registerSocketHandlers(
         joinedPlayerId = claim.playerId;
         joinedPlayerToken = claim.playerToken;
         const modeBeforeJoinSave = gameState.getModeState?.();
-        if (claim.newlyClaimed && modeBeforeJoinSave?.id === 'feeding-2') {
+        if (claim.newlyClaimed
+          && modeBeforeJoinSave?.id === 'feeding-2'
+          && playerHasStartedRun(claim.playerId)
+          && playerIsAlive(claim.playerId)) {
           gameState.offerFeedingTwoFood(claim.playerId);
         }
         try {
@@ -516,9 +741,15 @@ function registerSocketHandlers(
         const mode = typeof gameState.getModeState === 'function'
           ? { mode: gameState.getModeState() }
           : {};
-        const currentFood = mode.mode?.id === 'feeding-2'
-          ? gameState.getPlayerFeedingTwoFood(claim.playerId)
-          : gameState.getCurrentFood();
+        const lifecycle = gameState.getPlayerLifecycle?.(claim.playerId);
+        const playerPassage = mode.mode
+          ? getPlayerPassage(claim.playerId, mode.mode)
+          : undefined;
+        const currentFood = lifecycle?.hasStartedRun && !lifecycle.alive
+          ? null
+          : mode.mode?.id === 'feeding-2'
+            ? gameState.getPlayerFeedingTwoFood(claim.playerId)
+            : gameState.getCurrentFood();
         acknowledge({
           ok: true,
           gameID: gameState.gameID,
@@ -526,6 +757,7 @@ function registerSocketHandlers(
           playerToken: claim.playerToken,
           variables: gameState.getPlayerVariables(claim.playerId),
           currentFood,
+          ...(lifecycle ? { lifecycle, playerPassage } : {}),
           ...mode,
         });
         io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());

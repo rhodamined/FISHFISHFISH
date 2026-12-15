@@ -150,6 +150,96 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
   assert.equal(socket.rooms.has('player:FISH1'), true);
 });
 
+test('resolves food on the server, routes death, and keeps dead players out of new modes', async () => {
+  let onConnection;
+  const broadcasts = [];
+  const io = {
+    on: (_event, handler) => { onConnection = handler; },
+    to: (room) => ({
+      emit: (event, payload) => broadcasts.push({ room, event, payload }),
+    }),
+  };
+  const GameState = require('./classes/game_state');
+  const gameState = new GameState();
+  const food = {
+    name: 'Sharp Kelp',
+    size: 1,
+    speedModifier: 0,
+    strengthModifier: -1,
+    mutationModifier: 2,
+    flavorText: 'A dangerous bite.',
+  };
+  gameState.startNewGame(['FISH1'], [food], [food]);
+  const player = new TestSocket();
+  const dashboard = new TestSocket();
+  const savedStates = [];
+  registerHandlers(io, gameState, undefined, async (state) => {
+    savedStates.push(state);
+  });
+  onConnection(player);
+  onConnection(dashboard);
+  let response;
+  let playerToken;
+  await player.handlers.get('game:join')({ playerId: 'FISH1' }, (result) => {
+    response = result;
+    playerToken = result.playerToken;
+  });
+  await player.handlers.get('player:run:start')({ name: 'Fin' }, (result) => {
+    response = result;
+  });
+  assert.equal(response.passage, '01-Fish-002');
+
+  await dashboard.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
+  await dashboard.handlers.get('dashboard:mode:set')({ modeId: 'feeding-1' }, () => {});
+  await player.handlers.get('player:food:resolve')({ action: 'eat', food }, (result) => {
+    response = result;
+  });
+  assert.deepEqual({
+    ok: response.ok,
+    passage: response.passage,
+    dead: response.dead,
+    strength: response.variables.strength,
+    mutation: response.variables.mutation,
+    foodHistory: response.lifecycle.foodHistory,
+  }, {
+    ok: true,
+    passage: '01-Death-001',
+    dead: true,
+    strength: 0,
+    mutation: 2,
+    foodHistory: 'Sharp Kelp',
+  });
+  assert.equal(savedStates.at(-1).players[0].lifeState.alive, false);
+
+  await player.handlers.get('player:food:resolve')({ action: 'eat', food }, (result) => {
+    response = result;
+  });
+  assert.deepEqual(response, { ok: false, error: 'player_not_alive' });
+
+  const playerModeEventsBeforeTransition = broadcasts.filter((event) => (
+    event.room === 'player:FISH1' && event.event === 'game:mode:changed'
+  )).length;
+  await dashboard.handlers.get('dashboard:mode:set')({ modeId: 'feeding-2' }, () => {});
+  assert.equal(
+    broadcasts.filter((event) => (
+      event.room === 'player:FISH1' && event.event === 'game:mode:changed'
+    )).length,
+    playerModeEventsBeforeTransition,
+  );
+
+  const reconnect = new TestSocket();
+  onConnection(reconnect);
+  await reconnect.handlers.get('game:join')({
+    playerId: 'FISH1',
+    playerToken,
+  }, (result) => {
+    response = result;
+  });
+  assert.equal(response.playerPassage, '01-Death-001');
+  assert.equal(response.lifecycle.foodHistory, 'Sharp Kelp');
+  assert.equal(response.variables.strength, 0);
+});
+
 test('only the joined player can persist and broadcast initialized variables', async () => {
   let onConnection;
   const broadcasts = [];
@@ -174,6 +264,7 @@ test('only the joined player can persist and broadcast initialized variables', a
     name: 'Ada Lovelace',
     strength: 3,
     speed: 5,
+    mutation: 0,
     status: 'ready',
   };
   await socket.handlers.get('player:variables:update')({ variables }, (result) => {
@@ -229,6 +320,7 @@ test('authenticated feeding time sends each food in database order without repea
   });
   onConnection(registerPlayer);
   await registerPlayer.handlers.get('game:join')({ playerId: 'FISH1' }, () => {});
+  await registerPlayer.handlers.get('player:run:start')({ name: 'Ada' }, () => {});
 
   const dashboard = new TestSocket();
   dashboard.id = 'dashboard-socket';
@@ -308,6 +400,8 @@ test('Feeding 2 assigns an initial offer on entry, advances unique offers by siz
   onConnection(dashboard);
   await playerOne.handlers.get('game:join')({ playerId: 'FISH1' }, () => {});
   await playerTwo.handlers.get('game:join')({ playerId: 'FISH2' }, () => {});
+  await playerOne.handlers.get('player:run:start')({ name: 'One' }, () => {});
+  await playerTwo.handlers.get('player:run:start')({ name: 'Two' }, () => {});
   await dashboard.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
 
   let response;
@@ -376,7 +470,11 @@ test('Feeding 2 assigns an initial offer on entry, advances unique offers by siz
     lateJoinResponse = result;
   });
   assert.equal(lateJoinResponse.mode.id, 'feeding-2');
-  assert.equal(lateJoinResponse.mode.passage, '03-Food-001');
+  assert.equal(lateJoinResponse.playerPassage, '01-Fish-001');
+  await playerThree.handlers.get('player:run:start')({ name: 'Three' }, (result) => {
+    lateJoinResponse = result;
+  });
+  assert.equal(lateJoinResponse.passage, '03-Food-001');
   assert.equal(lateJoinResponse.currentFood.size, 2);
   assert.deepEqual(
     gameState.getPlayerFeedingTwoFood('FISH3'),
@@ -428,6 +526,7 @@ test('restores Feeding 2 offers and size progress when saving an offer fails', a
   onConnection(player);
   onConnection(dashboard);
   await player.handlers.get('game:join')({ playerId: 'FISH1' }, () => {});
+  await player.handlers.get('player:run:start')({ name: 'Pearl' }, () => {});
   await dashboard.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
   await dashboard.handlers.get('dashboard:mode:set')({ modeId: 'feeding-2' }, () => {});
 
@@ -467,6 +566,7 @@ test('rolls back initial Feeding 2 offers when saving mode entry fails', async (
   onConnection(player);
   onConnection(dashboard);
   await player.handlers.get('game:join')({ playerId: 'FISH1' }, () => {});
+  await player.handlers.get('player:run:start')({ name: 'Pearl' }, () => {});
   await dashboard.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
   const stateBeforeEntry = gameState.getPersistentState();
 
@@ -512,6 +612,7 @@ test('mode changes are validated, persisted, broadcast, and lock character selec
   onConnection(playerSocket);
   onConnection(dashboard);
   await playerSocket.handlers.get('game:join')({ playerId: 'FISH1' }, () => {});
+  await playerSocket.handlers.get('player:run:start')({ name: 'Ada' }, () => {});
   await dashboard.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
 
   let response;
@@ -678,6 +779,7 @@ test('restores player variables when the JSON-state save fails', async () => {
     name: '',
     strength: 1,
     speed: 1,
+    mutation: 0,
     status: 'welcome',
   });
   assert.equal(broadcasts.length, broadcastCountAfterJoin);
@@ -1019,6 +1121,7 @@ test('authenticated new-game resets claims and notifies players', async () => {
     name: 'nobody',
     strength: 1,
     speed: 1,
+    mutation: 0,
     status: 'welcome',
   });
   assert.deepEqual(roomNotifications, [{

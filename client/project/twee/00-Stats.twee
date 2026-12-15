@@ -3,5 +3,6 @@
 ---------------------------
 Strength: $strength
 Speed: $speed
+/* Mutation: $mutation */
 Status: $status
 ---------------------------

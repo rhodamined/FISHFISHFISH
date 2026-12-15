@@ -287,13 +287,32 @@ Git and should remain private because it contains player reconnect tokens.
 Back it up securely if preserving the current game across droplet replacement
 is important.
 
-The initialized player variables `$name`, `$strength`, `$speed`, and `$status`
-are saved in the same JSON state. Name input updates are sent live; the client
-also synchronizes variables when a SugarCube passage changes. The server
-validates and saves each update before broadcasting the changed name to the
-dashboard. Rejoining restores the saved values and sends players with a saved
-name to `01-Fish-002`; players without a saved name go to `01-Fish-001`.
-Starting a new game resets variables to the story's `StoryInit` defaults.
+The initialized player variables `$name`, `$strength`, `$speed`, `$mutation`,
+and `$status` are saved in the same JSON state. Name input updates are sent
+live; the client also synchronizes variables when a SugarCube passage changes.
+The server validates and saves each update before broadcasting the changed
+name to the dashboard. Run history, mutation, and the current pending food
+decision are persisted alongside those variables.
+
+Each Player ID has a series of fish runs. A new run starts with strength and
+speed at `1`, asks for a name, and retains the player's accumulated mutation.
+Eating food applies its strength, speed, and mutation modifiers and records its
+name in that run; declining food reduces strength by `1` and is not recorded as
+eaten. The server handles the choice and saves the result before the client
+shows it. When strength reaches `0` or lower, it is clamped to `0`, the run is
+marked dead, and the client immediately enters `01-Death-001`. That passage
+shows foods eaten in every run: names in a run are comma-separated, and runs
+are separated by a line containing `---`.
+
+**Start over** creates a fresh run for the same Player ID. It resets strength
+and speed, asks for a new name, and carries mutation and previous run history
+forward. In Feeding 1 or Feeding 2, the new fish joins the active mode without
+changing shared mode progress. In Combat 1, it enters the
+`04-Combat-New-Life-001` placeholder. Dead fish remain on the death passage
+across reconnects and are not moved by dashboard mode changes. Rejoining an
+unstarted Player ID opens `01-Fish-001`; rejoining a dead player opens
+`01-Death-001`. Starting a new game resets all runs and mutation to the
+`StoryInit` defaults.
 
 ## Dashboard status
 
@@ -322,21 +341,25 @@ mode, it cannot be selected again until a new game starts. Selecting **Feeding
 then advances to the next food, and the dashboard shows its position as
 `current/total` (for example, `1/10`). The button is disabled after the last
 item. Leaving and re-entering Feeding 1 restarts its list at the first item.
-In **Feeding 2**, each joined player receives an individually selected,
-random food offer based on the current size as soon as the mode is entered.
+In **Feeding 2**, each player with an active fish receives an individually
+selected, random food offer based on the current size as soon as the mode is
+entered.
 This initial offer does not count as a **Feeding time** click. A player's
 offer history records foods offered by the server, whether or not the player
 chooses to eat them.
 Each size stays active for two **Feeding time** clicks, then advances to the
 next distinct size in ascending order. The sequence stops at the largest size;
 foods left unused at earlier sizes are not revisited. A player joining during
-Feeding 2 receives an offer immediately at the current size. Player cards show
-only that player's offered food name, and the Info Card displays the numbered
-fish images as a floating aquarium. The header shows the current size and
-click progress. After the final size's two clicks, the button remains enabled
-but further clicks do not change state and report that no new foods are
-available. The Feeding 2 passage currently remains a placeholder for future
-story work. **Combat 1** remains a placeholder.
+Feeding 2 chooses a fish name first, then receives an offer at the current
+size. Player cards show only that player's offered food name, and the Info
+Card displays the numbered fish images as a floating aquarium. The header
+shows the current size and click progress. After the final size's two clicks,
+the button remains enabled but further clicks do not change state and report
+that no new foods are available. An active fish that starts a new run during
+Feeding 2 has its own encountered-food pool reset and receives a fresh offer
+without changing the shared size or click progress. The Feeding 2 passage
+currently remains a placeholder for future story work. **Combat 1** remains a
+placeholder.
 
 ### Adding a game mode
 

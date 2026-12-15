@@ -4,14 +4,11 @@
 
 Is this food?
 
-<<link ">Eat this" "02-Ate-It">>
-  <<set $strength += $currentFood.strengthModifier>>\
-  <<set $speed += $currentFood.speedModifier>>\
-  <<set $status to "Eating">>\
+<<link ">Eat this">>
+  <<run window.FishGame.resolveFood("eat")>>
 <</link>>
-<<link ">Don't eat this" "02-Did-Not-Eat">>
-  <<set $strength -= 1>>\
-  <<set $status to "Not Eating">>\
+<<link ">Don't eat this">>
+  <<run window.FishGame.resolveFood("decline")>>
 <</link>>
 
 

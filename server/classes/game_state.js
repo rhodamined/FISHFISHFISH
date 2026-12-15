@@ -36,6 +36,7 @@ class GameState {
         color,
         cardState: 'available',
         variables: { ...DEFAULT_PLAYER_VARIABLES },
+        lifeState: this.createPlayerLifeState(),
         playerToken: null,
         socketId: null,
         connected: false,
@@ -79,7 +80,8 @@ class GameState {
         throw new Error(`Saved player ${index + 1} has an invalid card state.`);
       }
       try {
-        this.normalizePlayerVariables(player.variables);
+        const variables = this.normalizePlayerVariables(player.variables);
+        this.normalizePlayerLifeState(player.lifeState, variables);
       } catch (error) {
         throw new Error(`Saved player ${index + 1} has invalid player variables.`, { cause: error });
       }
@@ -149,10 +151,22 @@ class GameState {
         cardState: state.players[index].cardState
           ?? (state.players[index].playerToken ? 'welcome' : 'available'),
         variables: this.normalizePlayerVariables(state.players[index].variables),
+        lifeState: this.normalizePlayerLifeState(
+          state.players[index].lifeState,
+          this.normalizePlayerVariables(state.players[index].variables),
+        ),
         socketId: null,
         connected: false,
       },
     ]));
+    for (const player of this.players.values()) {
+      player.variables.mutation = player.lifeState.mutation;
+      if (player.lifeState.currentRunIndex !== null && !player.lifeState.alive) {
+        player.variables.strength = 0;
+        player.variables.status = 'dead';
+        player.lifeState.pendingFood = null;
+      }
+    }
     this.foodDatabase = normalizedFoodDatabase;
     this.feedingTwoFoodDatabase = normalizedFeedingTwoFoodDatabase;
     this.currentFood = normalizedCurrentFood;
@@ -182,6 +196,7 @@ class GameState {
         color: player.color,
         cardState: player.cardState,
         variables: { ...player.variables },
+        lifeState: this.clonePlayerLifeState(player.lifeState),
         playerToken: player.playerToken,
       })),
     };
@@ -621,6 +636,273 @@ class GameState {
     return true;
   }
 
+  createPlayerLifeState() {
+    return {
+      mutation: 0,
+      runs: [],
+      currentRunIndex: null,
+      alive: false,
+      pendingFood: null,
+    };
+  }
+
+  clonePlayerLifeState(lifeState) {
+    return {
+      mutation: lifeState.mutation,
+      runs: lifeState.runs.map((run) => ({
+        name: run.name,
+        foodsEaten: [...run.foodsEaten],
+      })),
+      currentRunIndex: lifeState.currentRunIndex,
+      alive: lifeState.alive,
+      pendingFood: lifeState.pendingFood
+        ? {
+          modeId: lifeState.pendingFood.modeId,
+          food: { ...lifeState.pendingFood.food },
+        }
+        : null,
+    };
+  }
+
+  normalizePlayerLifeState(state, variables) {
+    if (state === undefined || state === null) {
+      if (!Number.isInteger(variables.mutation)) {
+        throw new Error('Saved player mutation is invalid.');
+      }
+      const hasSavedName = typeof variables.name === 'string'
+        && variables.name.trim() !== ''
+        && variables.name !== 'nobody';
+      const hasSavedRun = hasSavedName;
+      return {
+        mutation: variables.mutation,
+        runs: hasSavedRun ? [{ name: variables.name.trim(), foodsEaten: [] }] : [],
+        currentRunIndex: hasSavedRun ? 0 : null,
+        alive: hasSavedRun && variables.status !== 'dead' && variables.strength > 0,
+        pendingFood: null,
+      };
+    }
+
+    if (!state || typeof state !== 'object' || Array.isArray(state)
+      || !Number.isInteger(state.mutation)
+      || !Array.isArray(state.runs)
+      || typeof state.alive !== 'boolean'
+      || !(state.currentRunIndex === null
+        || Number.isInteger(state.currentRunIndex))
+      || !(state.pendingFood === null || state.pendingFood === undefined
+        || (state.pendingFood
+          && typeof state.pendingFood === 'object'
+          && !Array.isArray(state.pendingFood)
+          && ['feeding-1', 'feeding-2'].includes(state.pendingFood.modeId)))) {
+      throw new Error('Saved player life state is invalid.');
+    }
+
+    const runs = state.runs.map((run) => {
+      if (!run || typeof run !== 'object' || Array.isArray(run)
+        || typeof run.name !== 'string'
+        || run.name.trim() === ''
+        || run.name.length > 80
+        || !Array.isArray(run.foodsEaten)
+        || run.foodsEaten.some((foodName) => (
+          typeof foodName !== 'string' || foodName.length > 80
+        ))) {
+        throw new Error('Saved player run history is invalid.');
+      }
+      return { name: run.name.trim(), foodsEaten: [...run.foodsEaten] };
+    });
+
+    const currentRunIndex = state.currentRunIndex;
+    if ((runs.length === 0 && currentRunIndex !== null)
+      || (runs.length > 0 && currentRunIndex !== runs.length - 1)
+      || (state.alive && currentRunIndex === null)
+      || (!state.alive && state.pendingFood)) {
+      throw new Error('Saved player life state has an invalid current run.');
+    }
+
+    let pendingFood = null;
+    if (state.pendingFood) {
+      pendingFood = {
+        modeId: state.pendingFood.modeId,
+        food: this.normalizeFoodDatabase([state.pendingFood.food])[0],
+      };
+    }
+
+    return {
+      mutation: state.mutation,
+      runs,
+      currentRunIndex,
+      alive: state.alive,
+      pendingFood,
+    };
+  }
+
+  getPlayerLifeState(playerId) {
+    playerId = this.findPlayerId(playerId);
+    if (!playerId) return null;
+    return this.clonePlayerLifeState(this.players.get(playerId).lifeState);
+  }
+
+  hasPlayerStartedRun(playerId) {
+    playerId = this.findPlayerId(playerId);
+    return Boolean(playerId
+      && this.players.get(playerId).lifeState.currentRunIndex !== null);
+  }
+
+  isPlayerAlive(playerId) {
+    playerId = this.findPlayerId(playerId);
+    return Boolean(playerId
+      && this.players.get(playerId).lifeState.alive
+      && this.players.get(playerId).lifeState.currentRunIndex !== null);
+  }
+
+  getPlayerFoodHistory(playerId) {
+    playerId = this.findPlayerId(playerId);
+    if (!playerId) return '';
+    return this.players.get(playerId).lifeState.runs
+      .map((run) => run.foodsEaten.join(', '))
+      .join('\n---\n');
+  }
+
+  getPlayerLifecycle(playerId) {
+    playerId = this.findPlayerId(playerId);
+    if (!playerId) return null;
+    const lifeState = this.players.get(playerId).lifeState;
+    return {
+      mutation: lifeState.mutation,
+      alive: lifeState.alive,
+      hasStartedRun: lifeState.currentRunIndex !== null,
+      foodHistory: this.getPlayerFoodHistory(playerId),
+    };
+  }
+
+  getPlayerRunSnapshot(playerId) {
+    playerId = this.findPlayerId(playerId);
+    if (!playerId) return null;
+    const player = this.players.get(playerId);
+    return {
+      variables: { ...player.variables },
+      lifeState: this.clonePlayerLifeState(player.lifeState),
+    };
+  }
+
+  restorePlayerRunSnapshot(playerId, snapshot) {
+    playerId = this.findPlayerId(playerId);
+    if (!playerId || !snapshot) return false;
+    const player = this.players.get(playerId);
+    player.variables = this.normalizePlayerVariables(snapshot.variables);
+    player.lifeState = this.normalizePlayerLifeState(snapshot.lifeState, player.variables);
+    player.variables.mutation = player.lifeState.mutation;
+    return true;
+  }
+
+  startPlayerRun(playerId, name) {
+    playerId = this.findPlayerId(playerId);
+    if (!playerId) return { ok: false, error: 'not_joined' };
+    if (typeof name !== 'string' || name.trim() === '' || name.trim().length > 8) {
+      return { ok: false, error: 'invalid_name' };
+    }
+
+    const player = this.players.get(playerId);
+    if (player.lifeState.alive) return { ok: false, error: 'run_already_active' };
+
+    const previousState = this.getPlayerRunSnapshot(playerId);
+    const normalizedName = name.trim();
+    player.lifeState.runs.push({ name: normalizedName, foodsEaten: [] });
+    player.lifeState.currentRunIndex = player.lifeState.runs.length - 1;
+    player.lifeState.alive = true;
+    player.lifeState.pendingFood = null;
+    player.variables = {
+      ...DEFAULT_PLAYER_VARIABLES,
+      name: normalizedName,
+      mutation: player.lifeState.mutation,
+    };
+    return { ok: true, previousState };
+  }
+
+  setPlayerPendingFood(playerId, modeId, food) {
+    playerId = this.findPlayerId(playerId);
+    if (!playerId || !this.isPlayerAlive(playerId)) return false;
+    if (!['feeding-1', 'feeding-2'].includes(modeId) || !food) return false;
+    const player = this.players.get(playerId);
+    player.lifeState.pendingFood = {
+      modeId,
+      food: this.normalizeFoodDatabase([food])[0],
+    };
+    return true;
+  }
+
+  getPlayerPendingFood(playerId) {
+    playerId = this.findPlayerId(playerId);
+    if (!playerId) return null;
+    const pendingFood = this.players.get(playerId).lifeState.pendingFood;
+    return pendingFood
+      ? { modeId: pendingFood.modeId, food: { ...pendingFood.food } }
+      : null;
+  }
+
+  resolvePlayerFood(playerId, action, expectedFood) {
+    playerId = this.findPlayerId(playerId);
+    if (!playerId || !this.isPlayerAlive(playerId)) {
+      return { ok: false, error: 'player_not_alive' };
+    }
+    if (action !== 'eat' && action !== 'decline') {
+      return { ok: false, error: 'invalid_food_action' };
+    }
+
+    const player = this.players.get(playerId);
+    const pendingFood = player.lifeState.pendingFood;
+    if (!pendingFood
+      || pendingFood.modeId !== this.modeId
+      || !expectedFood
+      || !this.areFoodItemsEqual(pendingFood.food, expectedFood)) {
+      return { ok: false, error: 'no_food_offer' };
+    }
+
+    const previousState = this.getPlayerRunSnapshot(playerId);
+    const food = { ...pendingFood.food };
+    if (action === 'eat') {
+      player.variables.strength += food.strengthModifier;
+      player.variables.speed += food.speedModifier;
+      player.lifeState.mutation += food.mutationModifier;
+      player.lifeState.runs[player.lifeState.currentRunIndex].foodsEaten.push(food.name);
+    } else {
+      player.variables.strength -= 1;
+    }
+    player.variables.mutation = player.lifeState.mutation;
+    player.lifeState.pendingFood = null;
+    if (player.variables.strength <= 0) {
+      player.variables.strength = 0;
+      player.variables.status = 'dead';
+      player.lifeState.alive = false;
+    } else {
+      player.variables.status = action === 'eat' ? 'Eating' : 'Not Eating';
+    }
+
+    const isDead = !player.lifeState.alive;
+    const passage = isDead
+      ? '01-Death-001'
+      : pendingFood.modeId === 'feeding-1'
+        ? action === 'eat' ? '02-Ate-It' : '02-Did-Not-Eat'
+        : action === 'eat' ? '03-Ate-It' : '03-Did-Not-Eat';
+    return {
+      ok: true,
+      action,
+      food,
+      dead: isDead,
+      passage,
+      variables: this.getPlayerVariables(playerId),
+      lifecycle: this.getPlayerLifecycle(playerId),
+      previousState,
+    };
+  }
+
+  resetPlayerFeedingTwoEncountered(playerId) {
+    playerId = this.findPlayerId(playerId);
+    if (!playerId) return false;
+    this.feedingTwoEncountered.set(playerId, new Set());
+    this.feedingTwoOffers.delete(playerId);
+    return true;
+  }
+
   normalizePlayerVariables(variables) {
     if (variables === undefined || variables === null) {
       return { ...DEFAULT_PLAYER_VARIABLES };
@@ -657,6 +939,12 @@ class GameState {
 
     const previousVariables = { ...player.variables };
     player.variables = this.normalizePlayerVariables(variables);
+    player.variables.mutation = player.lifeState.mutation;
+    if (player.lifeState.currentRunIndex !== null && !player.lifeState.alive) {
+      player.variables.strength = 0;
+      player.variables.status = 'dead';
+      player.lifeState.pendingFood = null;
+    }
     return previousVariables;
   }
 
@@ -668,6 +956,7 @@ class GameState {
     if (!playerToken || player.playerToken !== playerToken) return false;
 
     player.variables = this.normalizePlayerVariables(variables);
+    player.variables.mutation = player.lifeState.mutation;
     return true;
   }
 
@@ -675,7 +964,8 @@ class GameState {
     playerId = this.findPlayerId(playerId);
     if (!playerId) return null;
 
-    return { ...this.players.get(playerId).variables };
+    const player = this.players.get(playerId);
+    return { ...player.variables, mutation: player.lifeState.mutation };
   }
 
   releasePlayerClaim(playerId, playerToken, socketId) {
@@ -689,6 +979,7 @@ class GameState {
     player.playerToken = null;
     player.cardState = 'available';
     player.variables = { ...DEFAULT_PLAYER_VARIABLES };
+    player.lifeState = this.createPlayerLifeState();
     player.socketId = null;
     player.connected = false;
     return true;
@@ -702,6 +993,7 @@ class GameState {
         color,
         cardState: 'available',
         variables: { ...DEFAULT_PLAYER_VARIABLES },
+        lifeState: this.createPlayerLifeState(),
         playerToken: null,
         socketId: null,
         connected: false,

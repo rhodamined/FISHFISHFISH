@@ -93,6 +93,76 @@
     );
   };
 
+  const restorePlayerLifecycle = (lifecycle) => {
+    if (!lifecycle || typeof lifecycle !== 'object') return;
+    const variables = window.SugarCube?.State?.variables;
+    if (!variables) return;
+    if (Number.isInteger(lifecycle.mutation)) variables.mutation = lifecycle.mutation;
+    if (typeof lifecycle.foodHistory === 'string') {
+      variables.foodHistory = lifecycle.foodHistory;
+    }
+  };
+
+  const showPlayerActionError = (message) => {
+    const status = document.querySelector('[data-player-sync-status]');
+    if (status) status.textContent = message;
+  };
+
+  const startRun = (name) => {
+    if (!socket.connected || !joinedPlayerId || !playerToken) {
+      showPlayerActionError('Connect to the game server before starting your fish.');
+      return;
+    }
+    socket.timeout(5000).emit('player:run:start', { name }, (timeoutError, response) => {
+      if (timeoutError || !response?.ok) {
+        showPlayerActionError(timeoutError
+          ? 'The server did not respond. Please try again.'
+          : response?.error === 'invalid_name'
+            ? 'Enter a name of 1 to 8 characters.'
+            : 'Unable to start a new fish. Please try again.');
+        return;
+      }
+
+      restorePlayerVariables(response.variables);
+      restorePlayerLifecycle(response.lifecycle);
+      window.SugarCube.State.variables.currentFood = response.currentFood ?? null;
+      activeModeId = response.mode?.id || 'character-selection';
+      window.SugarCube.Engine.play(response.passage);
+    });
+  };
+
+  const beginNewRun = () => {
+    const variables = window.SugarCube?.State?.variables;
+    if (!variables) return;
+    variables.name = '';
+    variables.status = 'welcome';
+    variables.foodHistory = '';
+    window.SugarCube.Engine.play('01-Fish-001');
+  };
+
+  const resolveFood = (action) => {
+    if (!socket.connected || !joinedPlayerId || !playerToken) {
+      showPlayerActionError('Connect to the game server before choosing this food.');
+      return;
+    }
+    socket.timeout(5000).emit('player:food:resolve', {
+      action,
+      food: window.SugarCube.State.variables.currentFood,
+    }, (timeoutError, response) => {
+      if (timeoutError || !response?.ok) {
+        showPlayerActionError(timeoutError
+          ? 'The server did not respond. Please try again.'
+          : 'This food choice is no longer available. Wait for the next offer.');
+        return;
+      }
+
+      restorePlayerVariables(response.variables);
+      restorePlayerLifecycle(response.lifecycle);
+      window.SugarCube.State.variables.currentFood = response.food;
+      window.SugarCube.Engine.play(response.passage);
+    });
+  };
+
   // Ask the server to validate a code and join its matching player room.
   const joinGame = (playerId) => {
     setJoinStatus('Checking Player ID...');
@@ -148,9 +218,11 @@
       restorePlayerVariables(response.variables);
       window.SugarCube.State.variables.currentFood = response.currentFood ?? null;
       activeModeId = response.mode?.id || 'character-selection';
+      restorePlayerLifecycle(response.lifecycle);
       setJoinStatus(`Joined as player ${response.playerId}.`);
-      if (response.mode?.passage) {
-        window.SugarCube.Engine.play(response.mode.passage);
+      const playerPassage = response.playerPassage || response.mode?.passage;
+      if (playerPassage) {
+        window.SugarCube.Engine.play(playerPassage);
         return;
       }
 
@@ -194,7 +266,9 @@
 
     activeModeId = payload.mode.id;
     window.SugarCube.State.variables.currentFood = payload.food ?? null;
-    if (typeof payload.mode.passage === 'string') {
+    if (typeof payload.playerPassage === 'string') {
+      window.SugarCube.Engine.play(payload.playerPassage);
+    } else if (typeof payload.mode.passage === 'string') {
       window.SugarCube.Engine.play(payload.mode.passage);
     }
   });
@@ -289,5 +363,11 @@
     joinGame(playerId);
   });
 
-  window.FishGame = Object.freeze({ socket, syncPlayerVariables });
+  window.FishGame = Object.freeze({
+    socket,
+    syncPlayerVariables,
+    startRun,
+    beginNewRun,
+    resolveFood,
+  });
 })();

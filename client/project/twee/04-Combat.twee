@@ -2,3 +2,9 @@
 <<set $status to "combat 1">>
 
 Combat 1 mode placeholder.
+
+:: 04-Combat-New-Life-001
+<<set $status to "combat 1">>\
+<<include "00-Your-Stats">>\
+
+Your new fish is ready, but combat for new lives is not available yet.

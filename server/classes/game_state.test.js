@@ -32,6 +32,104 @@ test('stores ten unique player IDs and finds them case-insensitively', () => {
   assert.match(gameState.gameID, /^[A-Z0-9]{6}$/);
 });
 
+test('tracks death, food history across runs, and persistent mutation', () => {
+  const gameState = new GameState();
+  const foods = [
+    { name: 'Kelp', size: 1, speedModifier: 0, strengthModifier: 0, mutationModifier: 2, flavorText: '' },
+    { name: 'Clam', size: 1, speedModifier: 0, strengthModifier: 0, mutationModifier: -1, flavorText: '' },
+    { name: 'Puffer', size: 1, speedModifier: 0, strengthModifier: -2, mutationModifier: 1, flavorText: '' },
+  ];
+  gameState.startNewGame(['FISH1'], foods);
+  const claim = gameState.claimPlayerId('FISH1');
+  const firstRun = gameState.startPlayerRun('FISH1', 'Ada');
+  assert.equal(firstRun.ok, true);
+  assert.deepEqual(gameState.getPlayerVariables('FISH1'), {
+    name: 'Ada',
+    strength: 1,
+    speed: 1,
+    mutation: 0,
+    status: 'welcome',
+  });
+
+  gameState.setMode('feeding-1');
+  for (const [index, expectedPassage] of [
+    [0, '02-Ate-It'],
+    [1, '02-Ate-It'],
+    [2, '01-Death-001'],
+  ]) {
+    const food = gameState.chooseFoodForFeeding();
+    gameState.setPlayerPendingFood('FISH1', 'feeding-1', food);
+    if (index === 0) {
+      assert.deepEqual(
+        gameState.resolvePlayerFood('FISH1', 'eat', { ...food, name: 'Stale food' }),
+        { ok: false, error: 'no_food_offer' },
+      );
+    }
+    const result = gameState.resolvePlayerFood('FISH1', 'eat', food);
+    assert.equal(result.passage, expectedPassage, `food ${index + 1} passage`);
+  }
+
+  assert.equal(gameState.getPlayerVariables('FISH1').strength, 0);
+  assert.equal(gameState.getPlayerVariables('FISH1').mutation, 2);
+  assert.equal(gameState.getPlayerFoodHistory('FISH1'), 'Kelp, Clam, Puffer');
+  assert.equal(gameState.isPlayerAlive('FISH1'), false);
+  gameState.setPlayerVariables('FISH1', claim.playerToken, {
+    name: 'Bubbles',
+    strength: 12,
+    speed: 10,
+    mutation: 999,
+    status: 'alive',
+  });
+  assert.equal(gameState.getPlayerVariables('FISH1').mutation, 2);
+  assert.equal(gameState.getPlayerVariables('FISH1').strength, 0);
+  assert.equal(gameState.getPlayerVariables('FISH1').status, 'dead');
+
+  gameState.setMode('feeding-2');
+  const secondRun = gameState.startPlayerRun('FISH1', 'Bubbles');
+  assert.equal(secondRun.ok, true);
+  gameState.resetPlayerFeedingTwoEncountered('FISH1');
+  const offer = gameState.offerFeedingTwoFood('FISH1');
+  gameState.setPlayerPendingFood('FISH1', 'feeding-2', offer);
+  assert.equal(gameState.getPlayerFeedingTwoFood('FISH1').name, offer.name);
+  assert.equal(gameState.getPlayerVariables('FISH1').strength, 1);
+  assert.equal(gameState.getPlayerVariables('FISH1').speed, 1);
+  assert.equal(gameState.getPlayerVariables('FISH1').mutation, 2);
+  assert.equal(gameState.getPlayerFoodHistory('FISH1'), 'Kelp, Clam, Puffer\n---\n');
+
+  const savedState = gameState.getPersistentState();
+  const restored = new GameState();
+  restored.restorePersistentState(savedState);
+  assert.equal(restored.getPlayerLifecycle('FISH1').foodHistory, 'Kelp, Clam, Puffer\n---\n');
+  assert.equal(restored.getPlayerVariables('FISH1').mutation, 2);
+  assert.equal(restored.isPlayerAlive('FISH1'), true);
+  assert.equal(restored.getPlayerPendingFood('FISH1').food.name, offer.name);
+});
+
+test('resets Feeding 2 encountered foods when a player starts another run', () => {
+  const gameState = new GameState();
+  const food = {
+    name: 'Tiny Shrimp',
+    size: 1,
+    speedModifier: 0,
+    strengthModifier: 0,
+    mutationModifier: 0,
+    flavorText: '',
+  };
+  gameState.startNewGame(['FISH1'], [], [food]);
+  gameState.setMode('feeding-2');
+  gameState.startPlayerRun('FISH1', 'First');
+  const firstOffer = gameState.offerFeedingTwoFood('FISH1');
+  gameState.setPlayerPendingFood('FISH1', 'feeding-2', firstOffer);
+  assert.equal(gameState.offerFeedingTwoFood('FISH1'), null);
+  gameState.resolvePlayerFood('FISH1', 'decline', firstOffer);
+  assert.equal(gameState.isPlayerAlive('FISH1'), false);
+
+  gameState.startPlayerRun('FISH1', 'Second');
+  gameState.resetPlayerFeedingTwoEncountered('FISH1');
+  const secondOffer = gameState.offerFeedingTwoFood('FISH1');
+  assert.deepEqual(secondOffer, firstOffer);
+});
+
 test('rejects invalid player-ID lists without replacing the current game', () => {
   const gameState = new GameState();
   gameState.startNewGame(codes);
@@ -468,6 +566,7 @@ test('stores initialized player variables only for the active claim', () => {
     name: 'Ada Lovelace',
     strength: 8,
     speed: 4,
+    mutation: 0,
     status: 'ready',
   };
 
@@ -475,6 +574,7 @@ test('stores initialized player variables only for the active claim', () => {
     name: '',
     strength: 1,
     speed: 1,
+    mutation: 0,
     status: 'welcome',
   });
   assert.deepEqual(gameState.getPlayerVariables('FISH1'), variables);
@@ -505,6 +605,7 @@ test('persists and restores initialized player variables', () => {
     name: 'Ada',
     strength: 12,
     speed: 7,
+    mutation: 0,
     status: 'in-game',
   };
   gameState.setPlayerVariables('FISH1', claim.playerToken, variables);
