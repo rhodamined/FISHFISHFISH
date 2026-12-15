@@ -325,6 +325,43 @@ item. Leaving and re-entering Feeding 1 restarts its list at the first item.
 **Feeding 2** and **Combat 1** currently show
 placeholders in the Info Card and have placeholder player passages.
 
+### Adding a game mode
+
+Game modes are defined centrally in `server/game_modes.js`. To add a mode,
+give it a stable, unique `id`, a dashboard `label`, a player-story `passage`
+(or `null` if players should stay in their current flow), `infoText` for
+placeholder Info Card content, and set `hasFeedingControl` if it should show
+the existing **Feeding time** control. The dashboard gets its mode options and
+active-mode state from the server, so do not add a separate client-side mode
+list or trust a client request to validate a mode.
+
+Add the corresponding passage to `client/project/twee/` and ensure it is
+included in the client build. On a successful mode change, the server sends
+the active mode to joined players; the client navigates to the passage named
+by that server-provided mode. Rejoining players also receive the active mode
+and are routed to its passage. Keep mode IDs and passage names consistent
+between the server catalog, story, and tests.
+
+Mode selection and behavior belong on the server. Update `GameState` when a
+mode needs shared state: define its initial/reset behavior, include it in
+persistent state, validate it when restoring saves, and capture/restore it if
+a transition must roll back after a failed save. Handle mode-specific socket
+actions only after authentication and active-mode validation; serialize
+state-changing writes through the existing `gameStateWrites` queue, persist
+before broadcasting, and send the resulting state to the dashboard and joined
+players. Existing **Feeding time** is specifically gated to `feeding-1`; a new
+mode should not reuse that action unless its behavior is intentionally the
+same.
+
+For dashboard presentation, update the shared mode metadata and keep the
+Info Card and controls in sync with mode state. Add client-side controls and
+server-side handlers for any new interactions rather than making UI state
+authoritative. Add tests for mode selection/validation, re-entry and reset
+semantics, persistence/rollback when applicable, player navigation on mode
+change and rejoin, and any controls or broadcasts. Update the [Game State
+Catalog](./docs/game-state-catalog.md) with the mode's behavior and state
+ownership.
+
 Across all modes, if the dashboard loses its server connection, it keeps the
 player cards and Info Card as last displayed rather than replacing them with
 empty or placeholder content. The header and connection indicators may still
