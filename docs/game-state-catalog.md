@@ -67,9 +67,11 @@ accepted, and cannot resolve food before then.
 
 Each Player ID owns persistent mutation and an ordered history of fish runs.
 Each run stores its fish name and the food names eaten during that run. New
-runs reset strength and speed to `1`, preserve mutation, and start with an
-empty eaten-food list. Only eaten foods apply their mutation modifier or enter
-the list; declining food costs one strength.
+runs reset strength and speed to `5`, matching the shared defaults in
+`shared/player-variables.js` and SugarCube `StoryInit` in
+`client/project/twee/00-Start.twee`; preserve mutation and start with an empty
+eaten-food list. Only eaten foods apply their mutation modifier or enter the
+list; declining food costs one strength.
 
 When a food choice leaves strength at or below zero, the server clamps
 strength to zero, marks the active fish dead, saves the result, and routes the

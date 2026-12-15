@@ -27,7 +27,9 @@ Name input and passage changes synchronize these values to the server; a
 successful save is required before the dashboard receives the updated player
 name and status. On reconnect or server
 restart, the server returns the saved values to the client. Starting a new game
-resets them to their `StoryInit` defaults.
+resets them to their `StoryInit` defaults. Initial strength and speed are both
+`5`; keep `shared/player-variables.js` and
+`client/project/twee/00-Start.twee` aligned.
 
 ## Connection status
 

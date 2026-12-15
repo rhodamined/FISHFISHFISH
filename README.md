@@ -292,10 +292,13 @@ and `$status` are saved in the same JSON state. Name input updates are sent
 live; the client also synchronizes variables when a SugarCube passage changes.
 The server validates and saves each update before broadcasting the changed
 name to the dashboard. Run history, mutation, and the current pending food
-decision are persisted alongside those variables.
+decision are persisted alongside those variables. The shared initial values
+for `$strength` and `$speed` are both `5`; keep them aligned with
+`shared/player-variables.js` and the `StoryInit` assignments in
+`client/project/twee/00-Start.twee`.
 
 Each Player ID has a series of fish runs. A new run starts with strength and
-speed at `1`, asks for a name, and retains the player's accumulated mutation.
+speed at `5`, asks for a name, and retains the player's accumulated mutation.
 Eating food applies its strength, speed, and mutation modifiers and records its
 name in that run; declining food reduces strength by `1` and is not recorded as
 eaten. The server handles the choice and saves the result before the client

@@ -69,8 +69,8 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
     getPersistentState: () => ({ version: 1, gameID: 'ABC123', players: [] }),
     getPlayerVariables: () => ({
       name: 'nobody',
-      strength: 1,
-      speed: 1,
+      strength: 5,
+      speed: 5,
       status: 'welcome',
     }),
     getCurrentFood: () => ({
@@ -113,8 +113,8 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
     playerToken: 'player-1',
     variables: {
       name: 'nobody',
-      strength: 1,
-      speed: 1,
+      strength: 5,
+      speed: 5,
       status: 'welcome',
     },
     currentFood: {
@@ -165,7 +165,7 @@ test('resolves food on the server, routes death, and keeps dead players out of n
     name: 'Sharp Kelp',
     size: 1,
     speedModifier: 0,
-    strengthModifier: -1,
+    strengthModifier: -5,
     mutationModifier: 2,
     flavorText: 'A dangerous bite.',
   };
@@ -249,7 +249,7 @@ test('resolves food on the server, routes death, and keeps dead players out of n
   assert.equal(response.ok, true);
   assert.equal(response.passage, '01-Fish-001');
   assert.equal(response.lifecycle.needsName, true);
-  assert.equal(response.variables.strength, 1);
+  assert.equal(response.variables.strength, 5);
   assert.equal(gameState.getDashboardState().players[0].dead, undefined);
   assert.ok(broadcasts.some(({ room, event, payload }) => (
     room === 'dashboard:admins'
@@ -803,8 +803,8 @@ test('restores player variables when the JSON-state save fails', async () => {
   assert.deepEqual(response, { ok: false, error: 'state_save_failed' });
   assert.deepEqual(gameState.getPlayerVariables('FISH1'), {
     name: '',
-    strength: 1,
-    speed: 1,
+    strength: 5,
+    speed: 5,
     mutation: 0,
     status: 'welcome',
   });
@@ -831,8 +831,8 @@ test('prevents one socket from joining a second Player ID', async () => {
     getPersistentState: () => ({ version: 1, gameID: 'ABC123', players: [] }),
     getPlayerVariables: () => ({
       name: 'nobody',
-      strength: 1,
-      speed: 1,
+      strength: 5,
+      speed: 5,
       status: 'welcome',
     }),
     getCurrentFood: () => null,
@@ -1145,8 +1145,8 @@ test('authenticated new-game resets claims and notifies players', async () => {
   assert.deepEqual(savedStates.at(-1).feedingTwoFoodDatabase, refreshedFeedingTwoFood);
   assert.deepEqual(savedStates.at(-1).players[0].variables, {
     name: 'nobody',
-    strength: 1,
-    speed: 1,
+    strength: 5,
+    speed: 5,
     mutation: 0,
     status: 'welcome',
   });

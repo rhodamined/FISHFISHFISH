@@ -37,7 +37,7 @@ test('tracks death, structured run history, and persistent mutation', () => {
   const foods = [
     { name: 'Kelp', size: 1, speedModifier: 0, strengthModifier: 0, mutationModifier: 2, flavorText: '' },
     { name: 'Clam', size: 1, speedModifier: 0, strengthModifier: 0, mutationModifier: -1, flavorText: '' },
-    { name: 'Puffer', size: 1, speedModifier: 0, strengthModifier: -2, mutationModifier: 1, flavorText: '' },
+    { name: 'Puffer', size: 1, speedModifier: 0, strengthModifier: -5, mutationModifier: 1, flavorText: '' },
   ];
   gameState.startNewGame(['FISH1'], foods);
   const claim = gameState.claimPlayerId('FISH1');
@@ -45,8 +45,8 @@ test('tracks death, structured run history, and persistent mutation', () => {
   assert.equal(firstRun.ok, true);
   assert.deepEqual(gameState.getPlayerVariables('FISH1'), {
     name: 'Ada',
-    strength: 1,
-    speed: 1,
+    strength: 5,
+    speed: 5,
     mutation: 0,
     status: 'welcome',
   });
@@ -95,8 +95,8 @@ test('tracks death, structured run history, and persistent mutation', () => {
   const offer = gameState.offerFeedingTwoFood('FISH1');
   gameState.setPlayerPendingFood('FISH1', 'feeding-2', offer);
   assert.equal(gameState.getPlayerFeedingTwoFood('FISH1').name, offer.name);
-  assert.equal(gameState.getPlayerVariables('FISH1').strength, 1);
-  assert.equal(gameState.getPlayerVariables('FISH1').speed, 1);
+  assert.equal(gameState.getPlayerVariables('FISH1').strength, 5);
+  assert.equal(gameState.getPlayerVariables('FISH1').speed, 5);
   assert.equal(gameState.getPlayerVariables('FISH1').mutation, 2);
   assert.deepEqual(gameState.getPlayerLifecycle('FISH1').runs, [
     { name: 'Ada', foodsEaten: ['Kelp', 'Clam', 'Puffer'] },
@@ -154,7 +154,7 @@ test('does not resolve food or kill a fish before its run has a name', () => {
     name: 'Tiny Shrimp',
     size: 1,
     speedModifier: 0,
-    strengthModifier: -1,
+    strengthModifier: -5,
     mutationModifier: 0,
     flavorText: '',
   };
@@ -168,7 +168,7 @@ test('does not resolve food or kill a fish before its run has a name', () => {
     ok: false,
     error: 'run_name_required',
   });
-  assert.equal(gameState.getPlayerVariables('FISH1').strength, 1);
+  assert.equal(gameState.getPlayerVariables('FISH1').strength, 5);
   assert.equal(gameState.isPlayerAlive('FISH1'), true);
 
   assert.equal(gameState.setPlayerRunName('FISH1', 'Fin').ok, true);
@@ -184,7 +184,7 @@ test('resets Feeding 2 encountered foods when a player starts another run', () =
     name: 'Tiny Shrimp',
     size: 1,
     speedModifier: 0,
-    strengthModifier: 0,
+    strengthModifier: -5,
     mutationModifier: 0,
     flavorText: '',
   };
@@ -194,7 +194,7 @@ test('resets Feeding 2 encountered foods when a player starts another run', () =
   const firstOffer = gameState.offerFeedingTwoFood('FISH1');
   gameState.setPlayerPendingFood('FISH1', 'feeding-2', firstOffer);
   assert.equal(gameState.offerFeedingTwoFood('FISH1'), null);
-  gameState.resolvePlayerFood('FISH1', 'decline', firstOffer);
+  gameState.resolvePlayerFood('FISH1', 'eat', firstOffer);
   assert.equal(gameState.isPlayerAlive('FISH1'), false);
 
   gameState.startPlayerRun('FISH1', 'Second');
@@ -645,8 +645,8 @@ test('stores initialized player variables only for the active claim', () => {
 
   assert.deepEqual(gameState.setPlayerVariables('FISH1', claim.playerToken, variables), {
     name: '',
-    strength: 1,
-    speed: 1,
+    strength: 5,
+    speed: 5,
     mutation: 0,
     status: 'welcome',
   });
