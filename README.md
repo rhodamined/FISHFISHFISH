@@ -287,18 +287,21 @@ Git and should remain private because it contains player reconnect tokens.
 Back it up securely if preserving the current game across droplet replacement
 is important.
 
-The initialized player variables `$name`, `$strength`, `$speed`, `$mutation`,
-and `$status` are saved in the same JSON state. Name input updates are sent
+The initialized player variables `$name`, `$strength`, `$speed`, `$size`,
+`$mutation`, and `$status` are saved in the same JSON state. Name input updates are sent
 live; the client also synchronizes variables when a SugarCube passage changes.
 The server validates and saves each update before broadcasting the changed
 name to the dashboard. Run history, mutation, and the current pending food
 decision are persisted alongside those variables. The shared initial values
-for `$strength` and `$speed` are both `5`; keep them aligned with
+for `$strength` and `$speed` are both `5`, and `$size` starts at `1`; keep them aligned with
 `shared/player-variables.js` and the `StoryInit` assignments in
 `client/project/twee/00-Start.twee`.
 
 Each Player ID has a series of fish runs. A new run starts with strength and
-speed at `5`, asks for a name, and retains the player's accumulated mutation.
+speed at `5` and fish size at `1`, asks for a name, and retains the player's
+accumulated mutation. Fish size is `1 +` the number of foods eaten in the
+current run; the ordered list is displayed in the `00-Eaten-Fish` passage
+included in the shared stats passage. Declining food does not change size.
 Eating food applies its strength, speed, and mutation modifiers and records its
 name in that run; declining food reduces strength by `1` and is not recorded as
 eaten. The server handles the choice and saves the result before the client
@@ -508,8 +511,10 @@ deploy behind HTTPS and change the default before exposing the app publicly.
 The active Game ID, Player ID registry, and claim tokens are persisted to a
 server-side JSON file; live socket connection state remains in memory. Google
 Sheets worksheet index 0 supplies Player IDs and colors; indexes 2 and 3
-supply the Feeding 1 and Feeding 2 food databases respectively (name, size,
-speed, strength, and mutation modifiers, plus flavor text). Both food lists
+supply the Feeding 1 and Feeding 2 food databases respectively (name, food
+size, speed, strength, and mutation modifiers, plus flavor text). The sheet's
+`Size` column maps to `foodSize` in application food records; it is distinct
+from the player's `size` variable. Both food lists
 are loaded together when a game is first initialized and whenever a new game
 starts, then saved in `server/data/game-state.json` for server-side game logic.
 Older saved games are upgraded by loading a missing food database from Sheets.

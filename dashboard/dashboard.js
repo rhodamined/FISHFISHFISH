@@ -289,9 +289,9 @@
       const progress = activeMode.feedingTwoProgress || {};
       feedingStatus.textContent = feedingTwoExhausted || progress.complete
         ? 'No new foods available.'
-        : progress.currentSize === null
+        : progress.currentFoodSize === null
           ? 'No food sizes available.'
-          : `Size ${progress.currentSize} · ${progress.clicksAtSize}/${progress.clicksPerSize}`;
+          : `Food size ${progress.currentFoodSize} · ${progress.clicksAtSize}/${progress.clicksPerSize}`;
     } else {
       feedingStatus.textContent = activeMode.id === 'feeding-1' && currentFood
         ? `${feedingProgress.index}/${feedingProgress.total}`

@@ -14,7 +14,7 @@ class GameState {
     this.currentFood = null;
     this.fedFoodIndexes = new Set();
     this.nextFoodIndex = 0;
-    this.feedingTwoCurrentSize = null;
+    this.feedingTwoCurrentFoodSize = null;
     this.feedingTwoClicksAtSize = 0;
     this.feedingTwoOffers = new Map();
     this.feedingTwoEncountered = new Map();
@@ -161,6 +161,7 @@ class GameState {
     ]));
     for (const player of this.players.values()) {
       player.variables.mutation = player.lifeState.mutation;
+      this.syncPlayerSize(player);
       if (player.lifeState.currentRunIndex !== null && !player.lifeState.alive) {
         player.variables.strength = 0;
         player.variables.status = 'dead';
@@ -268,12 +269,18 @@ class GameState {
         throw new Error(`Food item ${index + 1} must be an object.`);
       }
 
-      const { name, size, speedModifier, strengthModifier, mutationModifier, flavorText } = food;
+      const { name, speedModifier, strengthModifier, mutationModifier, flavorText } = food;
+      const hasFoodSize = Object.hasOwn(food, 'foodSize');
+      const hasLegacySize = Object.hasOwn(food, 'size');
+      const foodSize = hasFoodSize ? food.foodSize : food.size;
+      if (hasFoodSize && hasLegacySize && food.foodSize !== food.size) {
+        throw new Error(`Food item ${index + 1} has conflicting food size fields.`);
+      }
       if (typeof name !== 'string' || name.trim() === '') {
         throw new Error(`Food item ${index + 1} must have a non-empty name.`);
       }
-      if (![size, speedModifier, strengthModifier, mutationModifier].every(Number.isInteger)) {
-        throw new Error(`Food item ${index + 1} must have integer size and modifiers.`);
+      if (![foodSize, speedModifier, strengthModifier, mutationModifier].every(Number.isInteger)) {
+        throw new Error(`Food item ${index + 1} must have integer food size and modifiers.`);
       }
       if (typeof flavorText !== 'string') {
         throw new Error(`Food item ${index + 1} must have flavor text as a string.`);
@@ -281,7 +288,7 @@ class GameState {
 
       return {
         name: name.trim(),
-        size,
+        foodSize,
         speedModifier,
         strengthModifier,
         mutationModifier,
@@ -299,12 +306,12 @@ class GameState {
   }
 
   getFeedingTwoSizes() {
-    return [...new Set(this.feedingTwoFoodDatabase.map((food) => food.size))]
+    return [...new Set(this.feedingTwoFoodDatabase.map((food) => food.foodSize))]
       .sort((first, second) => first - second);
   }
 
   resetFeedingTwoState() {
-    this.feedingTwoCurrentSize = this.getFeedingTwoSizes()[0] ?? null;
+    this.feedingTwoCurrentFoodSize = this.getFeedingTwoSizes()[0] ?? null;
     this.feedingTwoClicksAtSize = 0;
     this.feedingTwoOffers = new Map();
     this.feedingTwoEncountered = new Map(
@@ -314,7 +321,7 @@ class GameState {
 
   getFeedingTwoState() {
     return {
-      currentSize: this.feedingTwoCurrentSize,
+      currentFoodSize: this.feedingTwoCurrentFoodSize,
       clicksAtSize: this.feedingTwoClicksAtSize,
       offers: Object.fromEntries(this.feedingTwoOffers),
       encountered: Object.fromEntries(
@@ -333,13 +340,24 @@ class GameState {
     }
 
     const sizes = this.getFeedingTwoSizes();
-    if ((state.currentSize !== null && !sizes.includes(state.currentSize))
-      || (state.currentSize === null && sizes.length > 0)
+    const currentFoodSize = state.currentFoodSize === undefined
+      ? state.currentSize
+      : state.currentFoodSize;
+    if (state.currentFoodSize !== undefined
+      && state.currentSize !== undefined
+      && state.currentFoodSize !== state.currentSize) {
+      throw new Error('Saved Feeding 2 state has conflicting food size fields.');
+    }
+    if (currentFoodSize === undefined) {
+      throw new Error('Saved Feeding 2 state is invalid.');
+    }
+    if ((currentFoodSize !== null && !sizes.includes(currentFoodSize))
+      || (currentFoodSize === null && sizes.length > 0)
       || !Number.isInteger(state.clicksAtSize)
       || state.clicksAtSize < 0
       || (state.clicksAtSize > 1
         && !(state.clicksAtSize === 2
-          && sizes.indexOf(state.currentSize) === sizes.length - 1))
+          && sizes.indexOf(currentFoodSize) === sizes.length - 1))
       || !state.offers
       || typeof state.offers !== 'object'
       || Array.isArray(state.offers)
@@ -382,7 +400,7 @@ class GameState {
       throw new Error('Saved Feeding 2 encounter history contains an unknown player.');
     }
 
-    this.feedingTwoCurrentSize = state.currentSize;
+    this.feedingTwoCurrentFoodSize = currentFoodSize;
     this.feedingTwoClicksAtSize = state.clicksAtSize;
     this.feedingTwoOffers = offers;
     this.feedingTwoEncountered = encountered;
@@ -390,11 +408,11 @@ class GameState {
 
   getFeedingTwoProgress() {
     const sizes = this.getFeedingTwoSizes();
-    const sizeIndex = sizes.indexOf(this.feedingTwoCurrentSize);
+    const sizeIndex = sizes.indexOf(this.feedingTwoCurrentFoodSize);
     const complete = sizeIndex === sizes.length - 1
       && this.feedingTwoClicksAtSize === 2;
     return {
-      currentSize: this.feedingTwoCurrentSize,
+      currentFoodSize: this.feedingTwoCurrentFoodSize,
       clicksAtSize: this.feedingTwoClicksAtSize,
       clicksPerSize: 2,
       complete,
@@ -409,13 +427,13 @@ class GameState {
   }
 
   offerFeedingTwoFood(playerId) {
-    if (!this.players.has(playerId) || this.feedingTwoCurrentSize === null) return null;
+    if (!this.players.has(playerId) || this.feedingTwoCurrentFoodSize === null) return null;
     const encountered = this.feedingTwoEncountered.get(playerId) ?? new Set();
     this.feedingTwoEncountered.set(playerId, encountered);
     const eligibleIndexes = this.feedingTwoFoodDatabase
       .map((food, foodIndex) => ({ food, foodIndex }))
       .filter(({ food, foodIndex }) => (
-        food.size === this.feedingTwoCurrentSize && !encountered.has(foodIndex)
+        food.foodSize === this.feedingTwoCurrentFoodSize && !encountered.has(foodIndex)
       ))
       .map(({ foodIndex }) => foodIndex);
     if (eligibleIndexes.length === 0) return null;
@@ -428,7 +446,7 @@ class GameState {
 
   advanceFeedingTwo(playerIds) {
     const progress = this.getFeedingTwoProgress();
-    if (progress.complete || progress.currentSize === null) {
+    if (progress.complete || progress.currentFoodSize === null) {
       return { changed: false, offers: {}, progress, exhausted: true };
     }
 
@@ -441,9 +459,9 @@ class GameState {
     this.feedingTwoClicksAtSize += 1;
     if (this.feedingTwoClicksAtSize === 2) {
       const sizes = this.getFeedingTwoSizes();
-      const sizeIndex = sizes.indexOf(this.feedingTwoCurrentSize);
+      const sizeIndex = sizes.indexOf(this.feedingTwoCurrentFoodSize);
       if (sizeIndex < sizes.length - 1) {
-        this.feedingTwoCurrentSize = sizes[sizeIndex + 1];
+        this.feedingTwoCurrentFoodSize = sizes[sizeIndex + 1];
         this.feedingTwoClicksAtSize = 0;
       }
     }
@@ -569,7 +587,7 @@ class GameState {
 
   areFoodItemsEqual(first, second) {
     return first.name === second.name
-      && first.size === second.size
+      && first.foodSize === second.foodSize
       && first.speedModifier === second.speedModifier
       && first.strengthModifier === second.strengthModifier
       && first.mutationModifier === second.mutationModifier
@@ -791,6 +809,7 @@ class GameState {
     player.variables = this.normalizePlayerVariables(snapshot.variables);
     player.lifeState = this.normalizePlayerLifeState(snapshot.lifeState, player.variables);
     player.variables.mutation = player.lifeState.mutation;
+    this.syncPlayerSize(player);
     return true;
   }
 
@@ -902,14 +921,20 @@ class GameState {
 
     const previousState = this.getPlayerRunSnapshot(playerId);
     const food = { ...pendingFood.food };
+
+    // If a player choose to eat food
     if (action === 'eat') {
       player.variables.strength += food.strengthModifier;
       player.variables.speed += food.speedModifier;
       player.lifeState.mutation += food.mutationModifier;
       player.lifeState.runs[player.lifeState.currentRunIndex].foodsEaten.push(food.name);
-    } else {
-      player.variables.strength -= 1;
+    } 
+    // if a player declines to eat
+    else {
+      // player.variables.strength -= 1;
+      // right now -- nothing happens. Everyone else will grow. 
     }
+    this.syncPlayerSize(player);
     player.variables.mutation = player.lifeState.mutation;
     player.lifeState.pendingFood = null;
     if (player.variables.strength <= 0) {
@@ -946,6 +971,17 @@ class GameState {
     return true;
   }
 
+  getPlayerSize(player) {
+    const currentRunIndex = player.lifeState.currentRunIndex;
+    return currentRunIndex === null
+      ? 1
+      : 1 + player.lifeState.runs[currentRunIndex].foodsEaten.length;
+  }
+
+  syncPlayerSize(player) {
+    player.variables.size = this.getPlayerSize(player);
+  }
+
   normalizePlayerVariables(variables) {
     if (variables === undefined || variables === null) {
       return { ...DEFAULT_PLAYER_VARIABLES };
@@ -964,6 +1000,7 @@ class GameState {
       const value = key === 'status' && savedValue === 'init' ? 'welcome' : savedValue;
       if (typeof value !== typeof defaultValue
         || (typeof value === 'number' && !Number.isFinite(value))
+        || (key === 'size' && (!Number.isInteger(value) || value < 1))
         || (typeof value === 'string' && value.length > 80)) {
         throw new Error(`Player variable ${key} has an invalid value.`);
       }
@@ -983,6 +1020,7 @@ class GameState {
     const previousVariables = { ...player.variables };
     player.variables = this.normalizePlayerVariables(variables);
     player.variables.mutation = player.lifeState.mutation;
+    this.syncPlayerSize(player);
     if (player.lifeState.currentRunIndex !== null && !player.lifeState.alive) {
       player.variables.strength = 0;
       player.variables.status = 'dead';
@@ -1000,6 +1038,7 @@ class GameState {
 
     player.variables = this.normalizePlayerVariables(variables);
     player.variables.mutation = player.lifeState.mutation;
+    this.syncPlayerSize(player);
     return true;
   }
 
@@ -1008,7 +1047,11 @@ class GameState {
     if (!playerId) return null;
 
     const player = this.players.get(playerId);
-    return { ...player.variables, mutation: player.lifeState.mutation };
+    return {
+      ...player.variables,
+      size: this.getPlayerSize(player),
+      mutation: player.lifeState.mutation,
+    };
   }
 
   releasePlayerClaim(playerId, playerToken, socketId) {

@@ -26,14 +26,14 @@ function readFoodDatabase(sheet, worksheetIndex = 2) {
     ));
     if (values.every((value) => value === null || value === undefined || value === '')) continue;
 
-    const [name, size, speedModifier, strengthModifier, mutationModifier, flavorText] = values;
+    const [name, foodSize, speedModifier, strengthModifier, mutationModifier, flavorText] = values;
     const rowNumber = rowIndex + 1;
     if (typeof name !== 'string' || name.trim() === '') {
       throw new Error(`Food row ${rowNumber} must have a non-empty name.`);
     }
-    if (![size, speedModifier, strengthModifier, mutationModifier]
+    if (![foodSize, speedModifier, strengthModifier, mutationModifier]
       .every(Number.isInteger)) {
-      throw new Error(`Food row ${rowNumber} must have integer size and modifiers.`);
+      throw new Error(`Food row ${rowNumber} must have integer food size and modifiers.`);
     }
     if (typeof flavorText !== 'string') {
       throw new Error(`Food row ${rowNumber} must have flavor text as a string.`);
@@ -41,7 +41,7 @@ function readFoodDatabase(sheet, worksheetIndex = 2) {
 
     rows.push({
       name: name.trim(),
-      size,
+      foodSize,
       speedModifier,
       strengthModifier,
       mutationModifier,

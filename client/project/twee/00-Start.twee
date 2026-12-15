@@ -9,6 +9,7 @@ FISHFISHFISH
 <<set $name to "nobody">>
 <<set $strength to 5>>
 <<set $speed to 5>>
+<<set $size to 1>>
 <<set $mutation to 0>>
 <<set $status to "welcome">>
 <<set $currentFood to null>>

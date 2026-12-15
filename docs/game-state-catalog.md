@@ -18,8 +18,9 @@ Selecting the already-active mode does not repeat its entry behavior. Entering
 Feeding 2 resets its per-player offer histories, restarts the size sequence,
 and immediately assigns an initial offer at the first size to each active
 fish. This initial assignment does not count as a button click. A player who
-has not started a fish chooses a name first, then receives the current-size
-offer.
+has not started a fish chooses a name first, then receives the current food
+size offer. Food-level sizing is named `foodSize` in application records,
+separate from the fish's player variable `size`.
 Offer history means foods assigned by the server, not foods accepted or eaten.
 Different players may receive the same food; an individual player will not
 receive the same food twice during one visit to Feeding 2. A late player
@@ -67,11 +68,13 @@ accepted, and cannot resolve food before then.
 
 Each Player ID owns persistent mutation and an ordered history of fish runs.
 Each run stores its fish name and the food names eaten during that run. New
-runs reset strength and speed to `5`, matching the shared defaults in
+runs reset strength and speed to `5` and fish size to `1`, matching the shared defaults in
 `shared/player-variables.js` and SugarCube `StoryInit` in
 `client/project/twee/00-Start.twee`; preserve mutation and start with an empty
-eaten-food list. Only eaten foods apply their mutation modifier or enter the
-list; declining food costs one strength.
+eaten-food list. Fish size is server-derived as `1 + foodsEaten.length` for
+the current run; eating increments it, declining does not. The `00-Eaten-Fish`
+passage prints the current run's eaten foods in order. Only eaten foods apply
+their mutation modifier or enter the list; declining food costs one strength.
 
 When a food choice leaves strength at or below zero, the server clamps
 strength to zero, marks the active fish dead, saves the result, and routes the
@@ -97,7 +100,7 @@ Leaving and re-entering Feeding 1 resets its cursor and served rows. Starting
 a new game also resets them.
 
 In Feeding 2, the server randomly offers each active fish one food it has not
-previously been offered at the current size. The current size advances
+previously been offered at the current `foodSize`. The current food size advances
 after every two button clicks through distinct sizes in ascending order, then
 stops at the largest size. The global size and click progress, each player's
 current offer, and each player's encountered worksheet-row indexes are
@@ -109,9 +112,9 @@ persisted. Leaving and re-entering Feeding 2 resets this state.
 |---|---|---|
 | Active mode and Character Selection lock | Server game state | Mode ID and lock are persisted; clients receive the active mode on join/reconnect and mode transitions. |
 | Current food and Feeding 1 progress | Server game state | Current selection, next worksheet-row index, and served rows are persisted; mode entry and food advances are sent to clients. |
-| Feeding 2 database | Google Sheets worksheet index 3, normalized by the server | Loaded at startup and new-game time; persisted separately from the Feeding 1 database. |
-| Feeding 2 size progression and per-player offers/history | Server game state | Persisted across restarts; global progression resets when entering Feeding 2 or starting a new game, and a player's encountered pool also resets at the start of each run. |
-| Player variables | Server game state, synchronized from SugarCube | Defaults and supported keys are defined in `shared/player-variables.js`; values are persisted per player and returned on join/reconnect. Mutation is server-owned and cannot be overwritten by client synchronization. Twine's `StoryInit` defaults are tested against this contract. |
+| Feeding 2 database | Google Sheets worksheet index 3, normalized by the server | Sheet `Size` maps to application field `foodSize`; data is loaded at startup and new-game time and persisted separately from Feeding 1. Legacy save records using `size` are normalized to `foodSize`. |
+| Feeding 2 food-size progression and per-player offers/history | Server game state | Persisted across restarts; global progression resets when entering Feeding 2 or starting a new game, and a player's encountered pool also resets at the start of each run. |
+| Player variables | Server game state, synchronized from SugarCube | Defaults and supported keys are defined in `shared/player-variables.js`; values are persisted per player and returned on join/reconnect. Mutation and derived fish `size` are server-owned and cannot be overwritten by client synchronization. Twine's `StoryInit` defaults are tested against this contract. |
 | Player runs, death, mutation, and pending food decision | Server game state | Persisted per Player ID; reset for a new game. The Feeding 2 encountered-food pool resets for that player at each new run. |
 
 Update this catalog whenever a phase transition or server-to-story

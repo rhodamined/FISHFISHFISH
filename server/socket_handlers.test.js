@@ -71,11 +71,12 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
       name: 'nobody',
       strength: 5,
       speed: 5,
+      size: 1,
       status: 'welcome',
     }),
     getCurrentFood: () => ({
       name: 'Seaweed',
-      size: 1,
+      foodSize: 1,
       speedModifier: 1,
       strengthModifier: 0,
       mutationModifier: 0,
@@ -115,11 +116,12 @@ test('acknowledges valid Player IDs and rejects invalid IDs', async () => {
       name: 'nobody',
       strength: 5,
       speed: 5,
+      size: 1,
       status: 'welcome',
     },
     currentFood: {
       name: 'Seaweed',
-      size: 1,
+      foodSize: 1,
       speedModifier: 1,
       strengthModifier: 0,
       mutationModifier: 0,
@@ -163,7 +165,7 @@ test('resolves food on the server, routes death, and keeps dead players out of n
   const gameState = new GameState();
   const food = {
     name: 'Sharp Kelp',
-    size: 1,
+    foodSize: 1,
     speedModifier: 0,
     strengthModifier: -5,
     mutationModifier: 2,
@@ -290,6 +292,7 @@ test('only the joined player can persist and broadcast initialized variables', a
     name: 'Ada Lovelace',
     strength: 3,
     speed: 5,
+    size: 1,
     mutation: 0,
     status: 'ready',
   };
@@ -331,7 +334,7 @@ test('authenticated feeding time sends each food in database order without repea
   const gameState = new GameState();
   const foods = Array.from({ length: 10 }, (_, index) => ({
     name: `Food ${index + 1}`,
-    size: index + 1,
+    foodSize: index + 1,
     speedModifier: 0,
     strengthModifier: index,
     mutationModifier: 0,
@@ -368,7 +371,7 @@ test('authenticated feeding time sends each food in database order without repea
     });
     assert.equal(response.ok, true);
     assert.deepEqual(response.food, foods[index]);
-    assert.equal(response.size, foods[index].size);
+    assert.equal(response.foodSize, foods[index].foodSize);
     assert.deepEqual(response.progress, { index: index + 1, total: foods.length });
     assert.deepEqual(savedStates.at(-1).currentFood, foods[index]);
     assert.equal(savedStates.at(-1).nextFoodIndex, index + 1);
@@ -400,9 +403,9 @@ test('Feeding 2 assigns an initial offer on entry, advances unique offers by siz
   };
   const GameState = require('./classes/game_state');
   const gameState = new GameState();
-  const food = (name, size) => ({
+  const food = (name, foodSize) => ({
     name,
-    size,
+    foodSize,
     speedModifier: 0,
     strengthModifier: 0,
     mutationModifier: 0,
@@ -470,7 +473,7 @@ test('Feeding 2 assigns an initial offer on entry, advances unique offers by siz
     for (const [playerId, offer] of Object.entries(response.offers)) {
       offersByPlayer[playerId].push(offer.name);
     }
-    assert.equal(response.progress.currentSize, click === 0 ? 1 : 2);
+    assert.equal(response.progress.currentFoodSize, click === 0 ? 1 : 2);
     assert.deepEqual(savedStates.at(-1).feedingTwoState.offers, {
       FISH1: gameState.feedingTwoFoodDatabase.findIndex((entry) => (
         entry.name === offersByPlayer.FISH1.at(-1)
@@ -501,7 +504,7 @@ test('Feeding 2 assigns an initial offer on entry, advances unique offers by siz
     lateJoinResponse = result;
   });
   assert.equal(lateJoinResponse.passage, '03-Food-001');
-  assert.equal(lateJoinResponse.currentFood.size, 2);
+  assert.equal(lateJoinResponse.currentFood.foodSize, 2);
   assert.deepEqual(
     gameState.getPlayerFeedingTwoFood('FISH3'),
     lateJoinResponse.currentFood,
@@ -537,7 +540,7 @@ test('restores Feeding 2 offers and size progress when saving an offer fails', a
   const gameState = new GameState();
   gameState.startNewGame(['FISH1'], [], [{
     name: 'Pearl',
-    size: 1,
+    foodSize: 1,
     speedModifier: 0,
     strengthModifier: 0,
     mutationModifier: 0,
@@ -577,7 +580,7 @@ test('rolls back initial Feeding 2 offers when saving mode entry fails', async (
   const gameState = new GameState();
   gameState.startNewGame(['FISH1'], [], [{
     name: 'Pearl',
-    size: 1,
+    foodSize: 1,
     speedModifier: 0,
     strengthModifier: 0,
     mutationModifier: 0,
@@ -622,7 +625,7 @@ test('mode changes are validated, persisted, broadcast, and lock character selec
   const gameState = new GameState();
   const foods = [{
     name: 'Kelp',
-    size: 1,
+    foodSize: 1,
     speedModifier: 0,
     strengthModifier: 1,
     mutationModifier: 0,
@@ -708,7 +711,7 @@ test('restores the previous mode and feeding list when saving a mode change fail
   const gameState = new GameState();
   gameState.startNewGame(['FISH1'], [{
     name: 'Kelp',
-    size: 1,
+    foodSize: 1,
     speedModifier: 0,
     strengthModifier: 0,
     mutationModifier: 0,
@@ -805,6 +808,7 @@ test('restores player variables when the JSON-state save fails', async () => {
     name: '',
     strength: 5,
     speed: 5,
+    size: 1,
     mutation: 0,
     status: 'welcome',
   });
@@ -833,6 +837,7 @@ test('prevents one socket from joining a second Player ID', async () => {
       name: 'nobody',
       strength: 5,
       speed: 5,
+      size: 1,
       status: 'welcome',
     }),
     getCurrentFood: () => null,
@@ -1102,7 +1107,7 @@ test('authenticated new-game resets claims and notifies players', async () => {
   const refreshedPlayers = Array.from({ length: 11 }, (_, index) => `NEW${index + 1}`);
   const refreshedFood = [{
     name: 'Seaweed',
-    size: 2,
+    foodSize: 2,
     speedModifier: 1,
     strengthModifier: 0,
     mutationModifier: 0,
@@ -1147,6 +1152,7 @@ test('authenticated new-game resets claims and notifies players', async () => {
     name: 'nobody',
     strength: 5,
     speed: 5,
+    size: 1,
     mutation: 0,
     status: 'welcome',
   });

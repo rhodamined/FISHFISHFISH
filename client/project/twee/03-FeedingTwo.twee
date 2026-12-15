@@ -17,7 +17,7 @@ Is this food?
 <<set _str to Math.abs($currentFood.strengthModifier)>>\
 <<set _spd to Math.abs($currentFood.speedModifier)>>\
 
-You ate the $currentFood.name. 
+You ate the $currentFood.name. $currentFood.flavorText.
 
 <<if $currentFood.strengthModifier < 0>>\
   You lost _str strength.\
@@ -30,9 +30,9 @@ You ate the $currentFood.name.
   You gained _spd speed.\
 <</if>>
 
-$currentFood.flavorText
 /* Mutation modifier: $currentFood.mutationModifier */
 
+<<include "00-Eaten-Fish">>
 
 :: 03-Did-Not-Eat
 <<include "00-Your-Stats">>
@@ -40,4 +40,4 @@ You did not eat the $currentFood.name.
 
 You are so hungry.
 
-You lost 1 strength... 
+<<include "00-Eaten-Fish">>

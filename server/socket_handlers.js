@@ -637,7 +637,7 @@ function registerSocketHandlers(
         acknowledge({
           ok: true,
           food,
-          size: food.size,
+          foodSize: food.foodSize,
           progress,
         });
       };

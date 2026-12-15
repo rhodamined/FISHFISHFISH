@@ -22,6 +22,74 @@ test('keeps SugarCube StoryInit player variables aligned with the shared contrac
   }
 });
 
+test('migrates legacy food size fields and derives fish size from current run history', () => {
+  const gameState = new GameState();
+  const legacyFood = {
+    name: 'Old Kelp',
+    size: 2,
+    speedModifier: 0,
+    strengthModifier: 0,
+    mutationModifier: 0,
+    flavorText: '',
+  };
+  gameState.restorePersistentState({
+    version: 1,
+    gameID: 'ABC123',
+    players: [{
+      playerId: 'FISH1',
+      playerToken: 'fish-token',
+      variables: {
+        name: 'Fin',
+        strength: 5,
+        speed: 5,
+        mutation: 0,
+        status: 'Eating',
+      },
+      lifeState: {
+        mutation: 0,
+        runs: [{ name: 'Fin', foodsEaten: ['Kelp', 'Clam'] }],
+        currentRunIndex: 0,
+        alive: true,
+        pendingFood: {
+          modeId: 'feeding-1',
+          food: legacyFood,
+        },
+      },
+    }],
+    foodDatabase: [legacyFood],
+    feedingTwoFoodDatabase: [legacyFood],
+    currentFood: legacyFood,
+    feedingTwoState: {
+      currentSize: 2,
+      clicksAtSize: 0,
+      offers: {},
+      encountered: { FISH1: [] },
+    },
+  });
+
+  const canonicalFood = { ...legacyFood, foodSize: 2 };
+  delete canonicalFood.size;
+  assert.deepEqual(gameState.getFoodDatabase(), [canonicalFood]);
+  assert.deepEqual(gameState.getCurrentFood(), canonicalFood);
+  assert.deepEqual(gameState.getPlayerPendingFood('FISH1').food, canonicalFood);
+  assert.equal(gameState.getPlayerVariables('FISH1').size, 3);
+  assert.equal(gameState.getFeedingTwoProgress().currentFoodSize, 2);
+
+  const token = 'fish-token';
+  gameState.setPlayerVariables('FISH1', token, {
+    ...gameState.getPlayerVariables('FISH1'),
+    size: 99,
+  });
+  assert.equal(gameState.getPlayerVariables('FISH1').size, 3);
+
+  const restored = new GameState();
+  restored.restorePersistentState(gameState.getPersistentState());
+  assert.equal(restored.getPlayerVariables('FISH1').size, 3);
+  assert.deepEqual(restored.getFoodDatabase(), [canonicalFood]);
+  assert.equal(restored.getPersistentState().feedingTwoState.currentFoodSize, 2);
+  assert.equal('currentSize' in restored.getPersistentState().feedingTwoState, false);
+});
+
 test('stores ten unique player IDs and finds them case-insensitively', () => {
   const gameState = new GameState();
 
@@ -35,18 +103,20 @@ test('stores ten unique player IDs and finds them case-insensitively', () => {
 test('tracks death, structured run history, and persistent mutation', () => {
   const gameState = new GameState();
   const foods = [
-    { name: 'Kelp', size: 1, speedModifier: 0, strengthModifier: 0, mutationModifier: 2, flavorText: '' },
-    { name: 'Clam', size: 1, speedModifier: 0, strengthModifier: 0, mutationModifier: -1, flavorText: '' },
-    { name: 'Puffer', size: 1, speedModifier: 0, strengthModifier: -5, mutationModifier: 1, flavorText: '' },
+    { name: 'Kelp', foodSize: 1, speedModifier: 0, strengthModifier: 0, mutationModifier: 2, flavorText: '' },
+    { name: 'Clam', foodSize: 1, speedModifier: 0, strengthModifier: 0, mutationModifier: -1, flavorText: '' },
+    { name: 'Puffer', foodSize: 1, speedModifier: 0, strengthModifier: -5, mutationModifier: 1, flavorText: '' },
   ];
   gameState.startNewGame(['FISH1'], foods);
   const claim = gameState.claimPlayerId('FISH1');
   const firstRun = gameState.startPlayerRun('FISH1', 'Ada');
   assert.equal(firstRun.ok, true);
+  assert.equal(gameState.getPlayerVariables('FISH1').size, 1);
   assert.deepEqual(gameState.getPlayerVariables('FISH1'), {
     name: 'Ada',
     strength: 5,
     speed: 5,
+    size: 1,
     mutation: 0,
     status: 'welcome',
   });
@@ -74,6 +144,7 @@ test('tracks death, structured run history, and persistent mutation', () => {
   assert.deepEqual(gameState.getPlayerLifecycle('FISH1').runs, [
     { name: 'Ada', foodsEaten: ['Kelp', 'Clam', 'Puffer'] },
   ]);
+  assert.equal(gameState.getPlayerVariables('FISH1').size, 4);
   assert.equal(gameState.isPlayerAlive('FISH1'), false);
   gameState.setPlayerVariables('FISH1', claim.playerToken, {
     name: 'Bubbles',
@@ -85,6 +156,7 @@ test('tracks death, structured run history, and persistent mutation', () => {
   assert.equal(gameState.getPlayerVariables('FISH1').mutation, 2);
   assert.equal(gameState.getPlayerVariables('FISH1').strength, 0);
   assert.equal(gameState.getPlayerVariables('FISH1').status, 'dead');
+  assert.equal(gameState.getPlayerVariables('FISH1').size, 4);
   assert.equal(gameState.getDashboardState().players[0].dead, true);
 
   gameState.setMode('feeding-2');
@@ -97,6 +169,7 @@ test('tracks death, structured run history, and persistent mutation', () => {
   assert.equal(gameState.getPlayerFeedingTwoFood('FISH1').name, offer.name);
   assert.equal(gameState.getPlayerVariables('FISH1').strength, 5);
   assert.equal(gameState.getPlayerVariables('FISH1').speed, 5);
+  assert.equal(gameState.getPlayerVariables('FISH1').size, 1);
   assert.equal(gameState.getPlayerVariables('FISH1').mutation, 2);
   assert.deepEqual(gameState.getPlayerLifecycle('FISH1').runs, [
     { name: 'Ada', foodsEaten: ['Kelp', 'Clam', 'Puffer'] },
@@ -152,7 +225,7 @@ test('does not resolve food or kill a fish before its run has a name', () => {
   const gameState = new GameState();
   const food = {
     name: 'Tiny Shrimp',
-    size: 1,
+    foodSize: 1,
     speedModifier: 0,
     strengthModifier: -5,
     mutationModifier: 0,
@@ -169,6 +242,7 @@ test('does not resolve food or kill a fish before its run has a name', () => {
     error: 'run_name_required',
   });
   assert.equal(gameState.getPlayerVariables('FISH1').strength, 5);
+  assert.equal(gameState.getPlayerVariables('FISH1').size, 1);
   assert.equal(gameState.isPlayerAlive('FISH1'), true);
 
   assert.equal(gameState.setPlayerRunName('FISH1', 'Fin').ok, true);
@@ -178,11 +252,37 @@ test('does not resolve food or kill a fish before its run has a name', () => {
   ]);
 });
 
+test('fish size increases for eaten food, not declined food', () => {
+  const gameState = new GameState();
+  const foods = ['Kelp', 'Clam'].map((name) => ({
+    name,
+    foodSize: 1,
+    speedModifier: 0,
+    strengthModifier: 0,
+    mutationModifier: 0,
+    flavorText: '',
+  }));
+  gameState.startNewGame(['FISH1'], foods);
+  gameState.setMode('feeding-1');
+  gameState.startPlayerRun('FISH1', 'Fin');
+
+  const eatenFood = gameState.chooseFoodForFeeding();
+  gameState.setPlayerPendingFood('FISH1', 'feeding-1', eatenFood);
+  gameState.resolvePlayerFood('FISH1', 'eat', eatenFood);
+  assert.equal(gameState.getPlayerVariables('FISH1').size, 2);
+
+  const declinedFood = gameState.chooseFoodForFeeding();
+  gameState.setPlayerPendingFood('FISH1', 'feeding-1', declinedFood);
+  gameState.resolvePlayerFood('FISH1', 'decline', declinedFood);
+  assert.equal(gameState.getPlayerVariables('FISH1').size, 2);
+  assert.deepEqual(gameState.getPlayerLifecycle('FISH1').runs[0].foodsEaten, ['Kelp']);
+});
+
 test('resets Feeding 2 encountered foods when a player starts another run', () => {
   const gameState = new GameState();
   const food = {
     name: 'Tiny Shrimp',
-    size: 1,
+    foodSize: 1,
     speedModifier: 0,
     strengthModifier: -5,
     mutationModifier: 0,
@@ -227,7 +327,7 @@ test('stores, validates, and returns a copy of the food database', () => {
   const gameState = new GameState();
   const foodDatabase = [{
     name: ' Seaweed ',
-    size: 2,
+    foodSize: 2,
     speedModifier: 1,
     strengthModifier: -1,
     mutationModifier: 0,
@@ -246,7 +346,7 @@ test('stores, validates, and returns a copy of the food database', () => {
   assert.throws(() => gameState.startNewGame(codes, [{
     ...foodDatabase[0],
     mutationModifier: 1.5,
-  }]), /integer size and modifiers/);
+  }]), /integer food size and modifiers/);
   assert.equal(gameState.getFoodDatabase()[0].name, 'Seaweed');
 });
 
@@ -254,23 +354,23 @@ test('persists separate Feeding 2 data and resets randomized per-player offers o
   const gameState = new GameState();
   const feedingOne = [{
     name: 'Kelp',
-    size: 1,
+    foodSize: 1,
     speedModifier: 0,
     strengthModifier: 1,
     mutationModifier: 0,
     flavorText: 'Green.',
   }];
   const feedingTwo = [
-    { ...feedingOne[0], name: 'Pearl', size: 1 },
-    { ...feedingOne[0], name: 'Clam', size: 1 },
-    { ...feedingOne[0], name: 'Coral', size: 2 },
+    { ...feedingOne[0], name: 'Pearl', foodSize: 1 },
+    { ...feedingOne[0], name: 'Clam', foodSize: 1 },
+    { ...feedingOne[0], name: 'Coral', foodSize: 2 },
   ];
   gameState.startNewGame(['FISH1', 'FISH2'], feedingOne, feedingTwo);
   assert.deepEqual(gameState.getFeedingTwoFoodDatabase(), feedingTwo);
 
   gameState.setMode('feeding-2');
   assert.deepEqual(gameState.getFeedingTwoProgress(), {
-    currentSize: 1,
+    currentFoodSize: 1,
     clicksAtSize: 0,
     clicksPerSize: 2,
     complete: false,
@@ -281,7 +381,7 @@ test('persists separate Feeding 2 data and resets randomized per-player offers o
 
   const firstClick = gameState.advanceFeedingTwo(['FISH1', 'FISH2']);
   assert.equal(firstClick.changed, true);
-  assert.equal(firstClick.progress.currentSize, 1);
+  assert.equal(firstClick.progress.currentFoodSize, 1);
   assert.equal(firstClick.progress.clicksAtSize, 1);
   assert.notEqual(firstClick.offers.FISH1.name, initialOffer.name);
 
@@ -293,7 +393,7 @@ test('persists separate Feeding 2 data and resets randomized per-player offers o
   assert.deepEqual(restored.getFeedingTwoProgress(), firstClick.progress);
 
   const secondClick = restored.advanceFeedingTwo(['FISH1', 'FISH2']);
-  assert.equal(secondClick.progress.currentSize, 2);
+  assert.equal(secondClick.progress.currentFoodSize, 2);
   assert.equal(secondClick.progress.clicksAtSize, 0);
   assert.equal(secondClick.offers.FISH1, undefined);
   assert.ok(secondClick.offers.FISH2);
@@ -301,14 +401,14 @@ test('persists separate Feeding 2 data and resets randomized per-player offers o
   restored.advanceFeedingTwo(['FISH1', 'FISH2']);
   const finalClick = restored.advanceFeedingTwo(['FISH1', 'FISH2']);
   assert.equal(finalClick.progress.complete, true);
-  assert.equal(finalClick.progress.currentSize, 2);
+  assert.equal(finalClick.progress.currentFoodSize, 2);
   assert.equal(finalClick.progress.clicksAtSize, 2);
   assert.equal(restored.advanceFeedingTwo(['FISH1', 'FISH2']).changed, false);
 
   restored.setMode('feeding-1');
   restored.setMode('feeding-2');
   assert.deepEqual(restored.getFeedingTwoProgress(), {
-    currentSize: 1,
+    currentFoodSize: 1,
     clicksAtSize: 0,
     clicksPerSize: 2,
     complete: false,
@@ -445,7 +545,7 @@ test('restores persisted food database and rejects invalid food data', () => {
   const gameState = new GameState();
   const foodDatabase = [{
     name: 'Kelp',
-    size: 3,
+    foodSize: 3,
     speedModifier: 0,
     strengthModifier: 2,
     mutationModifier: 1,
@@ -464,8 +564,8 @@ test('restores persisted food database and rejects invalid food data', () => {
   assert.deepEqual(gameState.getPersistentState().foodDatabase, foodDatabase);
   assert.throws(() => gameState.restorePersistentState({
     ...persistedState,
-    foodDatabase: [{ ...foodDatabase[0], size: 'large' }],
-  }), /integer size and modifiers/);
+    foodDatabase: [{ ...foodDatabase[0], foodSize: 'large' }],
+  }), /integer food size and modifiers/);
   assert.deepEqual(gameState.getFoodDatabase(), foodDatabase);
 });
 
@@ -474,7 +574,7 @@ test('chooses food in database order and persists progress without repeats', () 
   const foods = [
     {
       name: 'Large kelp',
-      size: 2,
+      foodSize: 2,
       speedModifier: 1,
       strengthModifier: 1,
       mutationModifier: 0,
@@ -482,7 +582,7 @@ test('chooses food in database order and persists progress without repeats', () 
     },
     {
       name: 'Tiny pearl',
-      size: 1,
+      foodSize: 1,
       speedModifier: 2,
       strengthModifier: 0,
       mutationModifier: 1,
@@ -510,7 +610,7 @@ test('validates modes, locks character selection, and restarts Feeding 1 after l
   const gameState = new GameState();
   const foods = Array.from({ length: 3 }, (_, index) => ({
     name: `Food ${index + 1}`,
-    size: 1,
+    foodSize: 1,
     speedModifier: 0,
     strengthModifier: 0,
     mutationModifier: 0,
@@ -569,7 +669,7 @@ test('migrates a previous random-selection save to its first unserved food row',
   const gameState = new GameState();
   const foods = Array.from({ length: 4 }, (_, index) => ({
     name: `Food ${index + 1}`,
-    size: index % 2 + 1,
+    foodSize: index % 2 + 1,
     speedModifier: 0,
     strengthModifier: 0,
     mutationModifier: 0,
@@ -639,6 +739,7 @@ test('stores initialized player variables only for the active claim', () => {
     name: 'Ada Lovelace',
     strength: 8,
     speed: 4,
+    size: 1,
     mutation: 0,
     status: 'ready',
   };
@@ -647,6 +748,7 @@ test('stores initialized player variables only for the active claim', () => {
     name: '',
     strength: 5,
     speed: 5,
+    size: 1,
     mutation: 0,
     status: 'welcome',
   });
@@ -678,6 +780,7 @@ test('persists and restores initialized player variables', () => {
     name: 'Ada',
     strength: 12,
     speed: 7,
+    size: 1,
     mutation: 0,
     status: 'in-game',
   };

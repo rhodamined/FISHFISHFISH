@@ -20,7 +20,7 @@ test('reads food rows after the header and skips completely blank rows', () => {
   assert.deepEqual(readFoodDatabase(sheet), [
     {
       name: 'Seaweed',
-      size: 2,
+      foodSize: 2,
       speedModifier: 1,
       strengthModifier: 0,
       mutationModifier: -1,
@@ -28,7 +28,7 @@ test('reads food rows after the header and skips completely blank rows', () => {
     },
     {
       name: 'Pearl',
-      size: 1,
+      foodSize: 1,
       speedModifier: 0,
       strengthModifier: 2,
       mutationModifier: 1,
@@ -45,7 +45,7 @@ test('validates Feeding 2 rows with the same schema and worksheet-specific error
 
   assert.deepEqual(readFoodDatabase(makeSheet(rows), 3), [{
     name: 'Pearl',
-    size: 1,
+    foodSize: 1,
     speedModifier: 0,
     strengthModifier: 2,
     mutationModifier: 1,
@@ -59,7 +59,7 @@ test('rejects food rows that do not match the worksheet schema', () => {
   assert.throws(() => readFoodDatabase(makeSheet([
     ['Name', 'Size', 'Speed', 'Strength', 'Mutation', 'Flavor'],
     ['Seaweed', 2, 1.5, 0, 0, 'A crisp bite.'],
-  ])), /Food row 2 must have integer size and modifiers/);
+  ])), /Food row 2 must have integer food size and modifiers/);
 
   assert.throws(() => readFoodDatabase(makeSheet([
     ['Name', 'Size', 'Speed', 'Strength', 'Mutation', 'Flavor'],
