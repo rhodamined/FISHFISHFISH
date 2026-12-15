@@ -1,8 +1,8 @@
 :: 00-Your-Stats
-/* Your name is $name. */\
 ---------------------------
+Your name is $name.
 Strength: $strength
 Speed: $speed
-/* Mutation: $mutation */
-Status: $status
+/* Mutation: $mutation */\
+/* Status: $status */\
 ---------------------------

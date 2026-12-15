@@ -757,14 +757,6 @@ class GameState {
       && this.players.get(playerId).lifeState.currentRunIndex !== null);
   }
 
-  getPlayerFoodHistory(playerId) {
-    playerId = this.findPlayerId(playerId);
-    if (!playerId) return '';
-    return this.players.get(playerId).lifeState.runs
-      .map((run) => run.foodsEaten.join(', '))
-      .join('\n---\n');
-  }
-
   getPlayerLifecycle(playerId) {
     playerId = this.findPlayerId(playerId);
     if (!playerId) return null;
@@ -775,7 +767,10 @@ class GameState {
       hasStartedRun: lifeState.currentRunIndex !== null,
       needsName: lifeState.currentRunIndex !== null
         && lifeState.runs[lifeState.currentRunIndex].name === '',
-      foodHistory: this.getPlayerFoodHistory(playerId),
+      runs: lifeState.runs.map((run) => ({
+        name: run.name,
+        foodsEaten: [...run.foodsEaten],
+      })),
     };
   }
 
@@ -894,6 +889,9 @@ class GameState {
     }
 
     const player = this.players.get(playerId);
+    if (player.lifeState.runs[player.lifeState.currentRunIndex].name.trim() === '') {
+      return { ok: false, error: 'run_name_required' };
+    }
     const pendingFood = player.lifeState.pendingFood;
     if (!pendingFood
       || pendingFood.modeId !== this.modeId

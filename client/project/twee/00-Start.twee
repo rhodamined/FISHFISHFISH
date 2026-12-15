@@ -12,7 +12,7 @@ FISHFISHFISH
 <<set $mutation to 0>>
 <<set $status to "welcome">>
 <<set $currentFood to null>>
-<<set $foodHistory to "">>
+<<set $runHistory to []>>
 
 :: StoryData
 {

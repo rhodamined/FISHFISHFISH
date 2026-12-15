@@ -277,8 +277,11 @@
     const variables = window.SugarCube?.State?.variables;
     if (!variables) return;
     if (Number.isInteger(lifecycle.mutation)) variables.mutation = lifecycle.mutation;
-    if (typeof lifecycle.foodHistory === 'string') {
-      variables.foodHistory = lifecycle.foodHistory;
+    if (Array.isArray(lifecycle.runs)) {
+      variables.runHistory = lifecycle.runs.map((run) => ({
+        name: run.name,
+        foodsEaten: [...run.foodsEaten],
+      }));
     }
   };
 
@@ -292,12 +295,19 @@
       showPlayerActionError('Connect to the game server before starting your fish.');
       return;
     }
-    socket.timeout(5000).emit('player:run:start', { name }, (timeoutError, response) => {
+    const normalizedName = typeof name === 'string' ? name.trim() : '';
+    if (normalizedName === '' || normalizedName.length > 8) {
+      showPlayerActionError('Enter a non-blank name of 1 to 8 characters.');
+      document.querySelector('#player-name')?.focus();
+      return;
+    }
+
+    socket.timeout(5000).emit('player:run:start', { name: normalizedName }, (timeoutError, response) => {
       if (timeoutError || !response?.ok) {
         showPlayerActionError(timeoutError
           ? 'The server did not respond. Please try again.'
           : response?.error === 'invalid_name'
-            ? 'Enter a name of 1 to 8 characters.'
+            ? 'Enter a non-blank name of 1 to 8 characters.'
             : 'Unable to start a new fish. Please try again.');
         return;
       }
@@ -343,6 +353,8 @@
       if (timeoutError || !response?.ok) {
         showPlayerActionError(timeoutError
           ? 'The server did not respond. Please try again.'
+          : response?.error === 'run_name_required'
+            ? "Enter your fish's name before choosing food."
           : 'This food choice is no longer available. Wait for the next offer.');
         return;
       }

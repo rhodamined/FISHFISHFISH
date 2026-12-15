@@ -1,4 +1,5 @@
 :: 01-Fish-001
+<<set $name to "">>\
 <<set $status to "welcome">>\
 You're a little baby fish.
 So new to the world. 
@@ -6,17 +7,26 @@ So new to the world.
 <label for="player-name">What's your name?</label>
 
 <input id="player-name" type="text" maxlength="8" placeholder="Enter name here" autofocus required>
-<p data-player-sync-status aria-live="polite"></p>
-<div id="name-confirmation" class="name-confirmation">
-  <<link ">That's my name!">>
-    <<run window.FishGame.startRun($name)>>
-  <</link>>
-</div>
+<p data-player-sync-status aria-live="polite"></p>\
+<div id="name-confirmation" class="name-confirmation">\
+  <<link ">That's my name!">>\
+    <<run window.FishGame.startRun($name)>>\
+  <</link>>\
+</div>\
+
+---
+<<set _printedRun to false>>\
+<<for _i = $runHistory.length - 1; _i >= 0; _i-->>\
+<<set _run to $runHistory[_i]>>\
+<<if _run.name is not "">>\
+<<if _printedRun>><<print "\n---\n">><</if>>\
+<<print _run.name + ": " + _run.foodsEaten.join(", ")>>
+<<set _printedRun to true>>\
+<</if>>\
+<</for>>\
 
 
 :: 01-Fish-002
-Hi $name. 
-
 <<include "00-Your-Stats">>\
 
 You are so hungry.
@@ -25,11 +35,8 @@ You are so hungry.
 <<set $status to "dead">>\
 <<include "00-Your-Stats">>\
 
-You are dead.
+You were so hungry that you died.
 
----
-<pre><<print $foodHistory>></pre>
-
-<<link "Start over">>
+<<link "> Try Again">>
   <<run window.FishGame.beginNewRun()>>
 <</link>>

@@ -56,14 +56,18 @@ the list; declining food costs one strength.
 
 When a food choice leaves strength at or below zero, the server clamps
 strength to zero, marks the active fish dead, saves the result, and routes the
-player to `01-Death-001`. The passage shows every run's food list, with foods
-separated by comma-space and runs separated by a newline, `---`, and another
-newline. Starting over creates a new run for the same Player ID. A new run in
-Feeding 1 or Feeding 2 uses the current shared mode without resetting its
-progress; in Feeding 2, only that player's encountered-food pool resets. A
-new run in Combat 1 enters `04-Combat-New-Life-001`. Dead players remain on the
-death passage across reconnects and are not navigated by dashboard mode
-changes.
+player to `01-Death-001`. The lifecycle response includes copied structured
+run records (`name` and `foodsEaten`); it does not include preformatted
+history text. The client stores these records in `$runHistory` and the passage
+renders them newest-first as `fish name: food, food`, with runs separated by a
+newline, `---`, and another newline. If a run has no foods eaten, its food
+list is blank after the colon. An in-progress run is omitted until it has a
+name, and the server rejects food decisions for unnamed runs. Starting over
+creates a new run for the same Player ID. A new run in Feeding 1 or Feeding 2
+uses the current shared mode without resetting its progress; in Feeding 2,
+only that player's encountered-food pool resets. A new run in Combat 1 enters
+`04-Combat-New-Life-001`. Dead players remain on the death passage across
+reconnects and are not navigated by dashboard mode changes.
 
 ## Feeding order and progress
 

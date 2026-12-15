@@ -110,7 +110,7 @@ var LZString={_keyStr:"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01234
 &lt;&lt;set $mutation to 0&gt;&gt;
 &lt;&lt;set $status to &quot;welcome&quot;&gt;&gt;
 &lt;&lt;set $currentFood to null&gt;&gt;
-&lt;&lt;set $foodHistory to &quot;&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="2" name="Start" tags="" position="225,100" size="100,100">&lt;p data-fish-connection&gt;Connecting to game server...&lt;/p&gt;
+&lt;&lt;set $runHistory to []&gt;&gt;</tw-passagedata><tw-passagedata pid="2" name="Start" tags="" position="225,100" size="100,100">&lt;p data-fish-connection&gt;Connecting to game server...&lt;/p&gt;
 
 CHOOSE YOUR FISH
 
@@ -119,37 +119,44 @@ CHOOSE YOUR FISH
   &lt;input id=&quot;player-id&quot; name=&quot;playerId&quot; type=&quot;text&quot; autocomplete=&quot;off&quot; required&gt;
   &lt;button type=&quot;submit&quot;&gt;This One&lt;/button&gt;
 &lt;/form&gt;
-&lt;p data-game-join-status aria-live=&quot;polite&quot;&gt;&lt;/p&gt;</tw-passagedata><tw-passagedata pid="3" name="00-Your-Stats" tags="" position="350,100" size="100,100">/* Your name is $name. */\
----------------------------
+&lt;p data-game-join-status aria-live=&quot;polite&quot;&gt;&lt;/p&gt;</tw-passagedata><tw-passagedata pid="3" name="00-Your-Stats" tags="" position="350,100" size="100,100">---------------------------
+Your name is $name.
 Strength: $strength
 Speed: $speed
-/* Mutation: $mutation */
-Status: $status
----------------------------</tw-passagedata><tw-passagedata pid="4" name="01-Fish-001" tags="" position="475,100" size="100,100">&lt;&lt;set $status to &quot;welcome&quot;&gt;&gt;\
+/* Mutation: $mutation */\
+/* Status: $status */\
+---------------------------</tw-passagedata><tw-passagedata pid="4" name="01-Fish-001" tags="" position="475,100" size="100,100">&lt;&lt;set $name to &quot;&quot;&gt;&gt;\
+&lt;&lt;set $status to &quot;welcome&quot;&gt;&gt;\
 You&#39;re a little baby fish.
 So new to the world. 
 
 &lt;label for=&quot;player-name&quot;&gt;What&#39;s your name?&lt;/label&gt;
 
 &lt;input id=&quot;player-name&quot; type=&quot;text&quot; maxlength=&quot;8&quot; placeholder=&quot;Enter name here&quot; autofocus required&gt;
-&lt;p data-player-sync-status aria-live=&quot;polite&quot;&gt;&lt;/p&gt;
-&lt;div id=&quot;name-confirmation&quot; class=&quot;name-confirmation&quot;&gt;
-  &lt;&lt;link &quot;&gt;That&#39;s my name!&quot;&gt;&gt;
-    &lt;&lt;run window.FishGame.startRun($name)&gt;&gt;
-  &lt;&lt;/link&gt;&gt;
-&lt;/div&gt;</tw-passagedata><tw-passagedata pid="5" name="01-Fish-002" tags="" position="600,100" size="100,100">Hi $name. 
+&lt;p data-player-sync-status aria-live=&quot;polite&quot;&gt;&lt;/p&gt;\
+&lt;div id=&quot;name-confirmation&quot; class=&quot;name-confirmation&quot;&gt;\
+  &lt;&lt;link &quot;&gt;That&#39;s my name!&quot;&gt;&gt;\
+    &lt;&lt;run window.FishGame.startRun($name)&gt;&gt;\
+  &lt;&lt;/link&gt;&gt;\
+&lt;/div&gt;\
 
-&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
+---
+&lt;&lt;set _printedRun to false&gt;&gt;\
+&lt;&lt;for _i = $runHistory.length - 1; _i &gt;= 0; _i--&gt;&gt;\
+&lt;&lt;set _run to $runHistory[_i]&gt;&gt;\
+&lt;&lt;if _run.name is not &quot;&quot;&gt;&gt;\
+&lt;&lt;if _printedRun&gt;&gt;&lt;&lt;print &quot;\n---\n&quot;&gt;&gt;&lt;&lt;/if&gt;&gt;\
+&lt;&lt;print _run.name + &quot;: &quot; + _run.foodsEaten.join(&quot;, &quot;)&gt;&gt;
+&lt;&lt;set _printedRun to true&gt;&gt;\
+&lt;&lt;/if&gt;&gt;\
+&lt;&lt;/for&gt;&gt;\</tw-passagedata><tw-passagedata pid="5" name="01-Fish-002" tags="" position="600,100" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
 
 You are so hungry.</tw-passagedata><tw-passagedata pid="6" name="01-Death-001" tags="" position="725,100" size="100,100">&lt;&lt;set $status to &quot;dead&quot;&gt;&gt;\
 &lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
 
-You are dead.
+You were so hungry that you died.
 
-Foods eaten across all runs:
-&lt;pre&gt;&lt;&lt;print $foodHistory&gt;&gt;&lt;/pre&gt;
-
-&lt;&lt;link &quot;Start over&quot;&gt;&gt;
+&lt;&lt;link &quot;&gt; Try Again&quot;&gt;&gt;
   &lt;&lt;run window.FishGame.beginNewRun()&gt;&gt;
 &lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="7" name="02-Food-001" tags="" position="850,100" size="100,100">&lt;&lt;set $status to &quot;hungry&quot;&gt;&gt;\
  ($currentFood.name)

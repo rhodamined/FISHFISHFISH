@@ -300,11 +300,14 @@ Eating food applies its strength, speed, and mutation modifiers and records its
 name in that run; declining food reduces strength by `1` and is not recorded as
 eaten. The server handles the choice and saves the result before the client
 shows it. When strength reaches `0` or lower, it is clamped to `0`, the run is
-marked dead, and the client immediately enters `01-Death-001`. That passage
-shows foods eaten in every run: names in a run are comma-separated, and runs
-are separated by a line containing `---`.
+marked dead, and the client immediately enters `01-Death-001`. The death
+passage shows each run newest-first as `fish name: food, food`; runs are
+separated by a line containing `---`. A run with no foods eaten still shows
+its fish name and colon, with the food list left blank. The server retains run
+records as structured data; the client formats them for display. An in-progress
+run is omitted from this history until its name is entered.
 
-**Start over** creates a fresh run for the same Player ID. It resets strength
+**Try Again** creates a fresh run for the same Player ID. It resets strength
 and speed, asks for a new name, and carries mutation and previous run history
 forward. In Feeding 1 or Feeding 2, the new fish joins the active mode without
 changing shared mode progress. In Combat 1, it enters the

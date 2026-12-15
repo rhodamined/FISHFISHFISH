@@ -32,7 +32,7 @@ test('stores ten unique player IDs and finds them case-insensitively', () => {
   assert.match(gameState.gameID, /^[A-Z0-9]{6}$/);
 });
 
-test('tracks death, food history across runs, and persistent mutation', () => {
+test('tracks death, structured run history, and persistent mutation', () => {
   const gameState = new GameState();
   const foods = [
     { name: 'Kelp', size: 1, speedModifier: 0, strengthModifier: 0, mutationModifier: 2, flavorText: '' },
@@ -71,7 +71,9 @@ test('tracks death, food history across runs, and persistent mutation', () => {
 
   assert.equal(gameState.getPlayerVariables('FISH1').strength, 0);
   assert.equal(gameState.getPlayerVariables('FISH1').mutation, 2);
-  assert.equal(gameState.getPlayerFoodHistory('FISH1'), 'Kelp, Clam, Puffer');
+  assert.deepEqual(gameState.getPlayerLifecycle('FISH1').runs, [
+    { name: 'Ada', foodsEaten: ['Kelp', 'Clam', 'Puffer'] },
+  ]);
   assert.equal(gameState.isPlayerAlive('FISH1'), false);
   gameState.setPlayerVariables('FISH1', claim.playerToken, {
     name: 'Bubbles',
@@ -96,15 +98,84 @@ test('tracks death, food history across runs, and persistent mutation', () => {
   assert.equal(gameState.getPlayerVariables('FISH1').strength, 1);
   assert.equal(gameState.getPlayerVariables('FISH1').speed, 1);
   assert.equal(gameState.getPlayerVariables('FISH1').mutation, 2);
-  assert.equal(gameState.getPlayerFoodHistory('FISH1'), 'Kelp, Clam, Puffer\n---\n');
+  assert.deepEqual(gameState.getPlayerLifecycle('FISH1').runs, [
+    { name: 'Ada', foodsEaten: ['Kelp', 'Clam', 'Puffer'] },
+    { name: 'Bubbles', foodsEaten: [] },
+  ]);
 
   const savedState = gameState.getPersistentState();
   const restored = new GameState();
   restored.restorePersistentState(savedState);
-  assert.equal(restored.getPlayerLifecycle('FISH1').foodHistory, 'Kelp, Clam, Puffer\n---\n');
+  assert.deepEqual(restored.getPlayerLifecycle('FISH1').runs, [
+    { name: 'Ada', foodsEaten: ['Kelp', 'Clam', 'Puffer'] },
+    { name: 'Bubbles', foodsEaten: [] },
+  ]);
   assert.equal(restored.getPlayerVariables('FISH1').mutation, 2);
   assert.equal(restored.isPlayerAlive('FISH1'), true);
   assert.equal(restored.getPlayerPendingFood('FISH1').food.name, offer.name);
+});
+
+test('returns run history as independent structured data', () => {
+  const gameState = new GameState();
+  gameState.startNewGame(['FISH1']);
+  gameState.startPlayerRun('FISH1', 'Jasper');
+  const lifecycle = gameState.getPlayerLifecycle('FISH1');
+
+  assert.deepEqual(lifecycle.runs, [{ name: 'Jasper', foodsEaten: [] }]);
+  lifecycle.runs[0].name = 'Changed';
+  lifecycle.runs[0].foodsEaten.push('Fake food');
+  assert.deepEqual(gameState.getPlayerLifecycle('FISH1').runs, [
+    { name: 'Jasper', foodsEaten: [] },
+  ]);
+});
+
+test('requires a non-blank name when starting or naming a fish run', () => {
+  const gameState = new GameState();
+  gameState.startNewGame(['FISH1']);
+
+  assert.deepEqual(gameState.startPlayerRun('FISH1', '   '), {
+    ok: false,
+    error: 'invalid_name',
+  });
+
+  assert.equal(gameState.preparePlayerRun('FISH1').ok, true);
+  assert.deepEqual(gameState.setPlayerRunName('FISH1', '   '), {
+    ok: false,
+    error: 'invalid_name',
+  });
+  assert.equal(gameState.getPlayerLifecycle('FISH1').needsName, true);
+  assert.equal(gameState.setPlayerRunName('FISH1', 'Fin').ok, true);
+  assert.equal(gameState.getPlayerLifecycle('FISH1').runs[0].name, 'Fin');
+});
+
+test('does not resolve food or kill a fish before its run has a name', () => {
+  const gameState = new GameState();
+  const food = {
+    name: 'Tiny Shrimp',
+    size: 1,
+    speedModifier: 0,
+    strengthModifier: -1,
+    mutationModifier: 0,
+    flavorText: '',
+  };
+  gameState.startNewGame(['FISH1'], [food]);
+  gameState.setMode('feeding-1');
+  assert.equal(gameState.preparePlayerRun('FISH1').ok, true);
+  const offer = gameState.chooseFoodForFeeding();
+  gameState.setPlayerPendingFood('FISH1', 'feeding-1', offer);
+
+  assert.deepEqual(gameState.resolvePlayerFood('FISH1', 'eat', offer), {
+    ok: false,
+    error: 'run_name_required',
+  });
+  assert.equal(gameState.getPlayerVariables('FISH1').strength, 1);
+  assert.equal(gameState.isPlayerAlive('FISH1'), true);
+
+  assert.equal(gameState.setPlayerRunName('FISH1', 'Fin').ok, true);
+  assert.equal(gameState.resolvePlayerFood('FISH1', 'eat', offer).dead, true);
+  assert.deepEqual(gameState.getPlayerLifecycle('FISH1').runs, [
+    { name: 'Fin', foodsEaten: ['Tiny Shrimp'] },
+  ]);
 });
 
 test('resets Feeding 2 encountered foods when a player starts another run', () => {

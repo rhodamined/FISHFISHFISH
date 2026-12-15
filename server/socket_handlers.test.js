@@ -200,14 +200,14 @@ test('resolves food on the server, routes death, and keeps dead players out of n
     dead: response.dead,
     strength: response.variables.strength,
     mutation: response.variables.mutation,
-    foodHistory: response.lifecycle.foodHistory,
+    runs: response.lifecycle.runs,
   }, {
     ok: true,
     passage: '01-Death-001',
     dead: true,
     strength: 0,
     mutation: 2,
-    foodHistory: 'Sharp Kelp',
+    runs: [{ name: 'Fin', foodsEaten: ['Sharp Kelp'] }],
   });
   assert.equal(savedStates.at(-1).players[0].lifeState.alive, false);
   assert.equal(gameState.getDashboardState().players[0].dead, true);
@@ -238,7 +238,9 @@ test('resolves food on the server, routes death, and keeps dead players out of n
     response = result;
   });
   assert.equal(response.playerPassage, '01-Death-001');
-  assert.equal(response.lifecycle.foodHistory, 'Sharp Kelp');
+  assert.deepEqual(response.lifecycle.runs, [
+    { name: 'Fin', foodsEaten: ['Sharp Kelp'] },
+  ]);
   assert.equal(response.variables.strength, 0);
 
   await reconnect.handlers.get('player:run:prepare')((result) => {

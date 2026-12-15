@@ -1,4 +1,7 @@
 /* Adjustments to twine defaults */
+body {
+  font-family: Consolas,monospace
+}
 
 #ui-bar {
   display: none;
