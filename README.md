@@ -322,45 +322,94 @@ mode, it cannot be selected again until a new game starts. Selecting **Feeding
 then advances to the next food, and the dashboard shows its position as
 `current/total` (for example, `1/10`). The button is disabled after the last
 item. Leaving and re-entering Feeding 1 restarts its list at the first item.
-**Feeding 2** and **Combat 1** currently show
-placeholders in the Info Card and have placeholder player passages.
+In **Feeding 2**, each joined player receives an individually selected,
+random food offer based on the current size. A player's offer history records
+foods offered by the server, whether or not the player chooses to eat them.
+Each size stays active for two **Feeding time** clicks, then advances to the
+next distinct size in ascending order. The sequence stops at the largest size;
+foods left unused at earlier sizes are not revisited. A player joining during
+Feeding 2 receives an offer immediately at the current size. Player cards show
+only that player's offered food name, and the Info Card displays the numbered
+fish images as a floating aquarium. The header shows the current size and
+click progress. After the final size's two clicks, the button remains enabled
+but further clicks do not change state and report that no new foods are
+available. The Feeding 2 passage currently remains a placeholder for future
+story work. **Combat 1** remains a placeholder.
 
 ### Adding a game mode
 
-Game modes are defined centrally in `server/game_modes.js`. To add a mode,
-give it a stable, unique `id`, a dashboard `label`, a player-story `passage`
-(or `null` if players should stay in their current flow), `infoText` for
-placeholder Info Card content, and set `hasFeedingControl` if it should show
-the existing **Feeding time** control. The dashboard gets its mode options and
-active-mode state from the server, so do not add a separate client-side mode
-list or trust a client request to validate a mode.
+Use this file map as the starting point when adding or changing a mode:
 
-Add the corresponding passage to `client/project/twee/` and ensure it is
-included in the client build. On a successful mode change, the server sends
-the active mode to joined players; the client navigates to the passage named
-by that server-provided mode. Rejoining players also receive the active mode
-and are routed to its passage. Keep mode IDs and passage names consistent
-between the server catalog, story, and tests.
+| Concern | Main files |
+|---|---|
+| Mode IDs, labels, entry passages, placeholder text, and built-in control flags | `server/game_modes.js` |
+| Active mode, validation, shared mode state, reset behavior, persistence, and save restoration | `server/classes/game_state.js` |
+| Mode transitions, feeding actions, authentication, persistence-before-broadcast, and player/dashboard events | `server/socket_handlers.js` |
+| Player passage navigation, mode-specific offer handling, and SugarCube variables | `client/src/scripts/client.js` |
+| Mode-specific player cards, Info Card, controls, and animation | `dashboard/dashboard.js`, `dashboard/dashboard.css`, `dashboard/index.html` |
+| Story passages and player-facing interaction | `client/project/twee/*.twee` |
+| Google Sheets ingestion, when a mode adds or changes a data source | `server/google_sheets.js`, `server/index.js` |
+| Mode behavior and ownership documentation | `docs/game-state-catalog.md` |
 
-Mode selection and behavior belong on the server. Update `GameState` when a
-mode needs shared state: define its initial/reset behavior, include it in
-persistent state, validate it when restoring saves, and capture/restore it if
-a transition must roll back after a failed save. Handle mode-specific socket
-actions only after authentication and active-mode validation; serialize
-state-changing writes through the existing `gameStateWrites` queue, persist
-before broadcasting, and send the resulting state to the dashboard and joined
-players. Existing **Feeding time** is specifically gated to `feeding-1`; a new
-mode should not reuse that action unless its behavior is intentionally the
-same.
+#### Implementation checklist
 
-For dashboard presentation, update the shared mode metadata and keep the
-Info Card and controls in sync with mode state. Add client-side controls and
-server-side handlers for any new interactions rather than making UI state
-authoritative. Add tests for mode selection/validation, re-entry and reset
-semantics, persistence/rollback when applicable, player navigation on mode
-change and rejoin, and any controls or broadcasts. Update the [Game State
-Catalog](./docs/game-state-catalog.md) with the mode's behavior and state
-ownership.
+1. **Define the mode.** Add a stable, unique `id` and dashboard `label` in
+   `server/game_modes.js`. Set the entry `passage`, placeholder `infoText`,
+   and `hasFeedingControl` as appropriate. These fields describe shared
+   behavior; mode-specific state transitions and controls still need explicit
+   server handling.
+2. **Specify entry, re-entry, and reset semantics.** Decide what happens on
+   the first transition into a mode, selecting the already-active mode,
+   leaving and returning, starting a new game, and restoring a saved game.
+   The same-mode selection is a no-op by design; do not reset or replay entry
+   behavior unless that is an intentional product change.
+3. **Keep authority on the server.** `GameState` validates mode IDs and owns
+   shared state. When adding state, normalize and validate it, initialize and
+   reset it deliberately, include it in `getPersistentState()`, restore it
+   safely from saves, and include it in mode-transition snapshots so failed
+   saves can roll back. Consider migration for existing `game-state.json`
+   saves when adding required persisted fields.
+4. **Wire socket behavior end to end.** In `server/socket_handlers.js`,
+   authenticate dashboard actions, validate that the requested action is
+   valid for the active mode, and serialize state-changing writes through
+   `gameStateWrites`. Save successfully before broadcasting. Send only
+   player-specific data to that player's `player:<id>` room; send the
+   dashboard a snapshot sufficient to render all cards. Include mode and
+   current player data in `game:join` so reconnecting players restore the
+   right story state. A late-joining player may need an explicit assignment
+   path.
+5. **Update the player story contract.** Add or edit the `.twee` file and
+   passage referenced by the mode catalog. Keep the filename, passage name,
+   server metadata, client navigation, and tests aligned. The client navigates
+   to the server-provided entry passage and stores the player's current offer
+   in SugarCube state when applicable. Keep mode-specific offer state separate
+   from shared variables unless it truly is a per-player variable.
+6. **Update dashboard rendering.** Use server mode state to render the Info
+   Card and controls. For player-specific displays, put the offer in each
+   player's dashboard snapshot and branch card rendering on the active mode.
+   If changing the mode changes the card layout, rerender cards on mode-state
+   updates as well as on player-state updates. UI state is presentation only;
+   the server remains authoritative.
+7. **If adding a Sheets data source,** use the existing food validation where
+   the schema matches, load and validate all required worksheets before
+   replacing the active game, and persist the loaded data if gameplay must
+   remain stable across server restarts. Update startup restoration and new
+   game refresh/migration paths together.
+8. **Test and document the behavior.** Add targeted coverage for valid and
+   invalid transitions, same-mode no-op, re-entry/reset behavior, save
+   restoration and rollback, join/rejoin synchronization, authorization,
+   broadcasts, per-player isolation, and UI-specific state. Update the Game
+   State Catalog and relevant README description. Run `npm test`,
+   `npm run build:client`, and `git diff --check`.
+
+The current story sources are `client/project/twee/02-FeedingOne.twee`
+(passages include `02-Food-001`) and
+`client/project/twee/03-FeedingTwo.twee` (entry passage `03-Food-001`).
+Feeding 1 uses a shared, sequential food selection; Feeding 2 has server-owned
+per-player offers and its own size progression. Do not treat either behavior
+as a generic default for new modes. **Feeding time** is explicitly handled for
+the two feeding modes; adding another mode to its dropdown does not
+automatically define what that button should do there.
 
 Across all modes, if the dashboard loses its server connection, it keeps the
 player cards and Info Card as last displayed rather than replacing them with
@@ -388,21 +437,25 @@ deploy behind HTTPS and change the default before exposing the app publicly.
 
 The active Game ID, Player ID registry, and claim tokens are persisted to a
 server-side JSON file; live socket connection state remains in memory. Google
-Sheets worksheet index 0 supplies Player IDs and colors, while worksheet index
-2 supplies the food database (name, size, speed, strength, and mutation
-modifiers, plus flavor text). Both datasets are loaded together when a game is
-first initialized and whenever a new game starts, then saved in
-`server/data/game-state.json` for server-side game logic. The
-`writeStateToGSheet` helper is not wired into gameplay. Database-backed
+Sheets worksheet index 0 supplies Player IDs and colors; indexes 2 and 3
+supply the Feeding 1 and Feeding 2 food databases respectively (name, size,
+speed, strength, and mutation modifiers, plus flavor text). Both food lists
+are loaded together when a game is first initialized and whenever a new game
+starts, then saved in `server/data/game-state.json` for server-side game logic.
+Older saved games are upgraded by loading a missing food database from Sheets.
+The `writeStateToGSheet` helper is not wired into gameplay. Database-backed
 multi-instance coordination remains future work.
 
 The authenticated dashboard's **Feeding time** control is available in
-**Feeding 1**. It serves the next unserved food item in worksheet order and
-sends it to joined player clients; each item is served at most once during a
-visit to Feeding 1. The dashboard shows the selected item's position as
-`current/total`, and **Feeding time** is disabled once the list is exhausted.
-The next worksheet row and served items are saved, so progress continues after
-a server restart. Leaving and re-entering Feeding 1 restarts the list at the
-first item.
+**Feeding 1** and **Feeding 2**. In Feeding 1, it serves the next unserved food
+item in worksheet order and sends it to joined player clients; each item is
+served at most once during a visit to Feeding 1. The dashboard shows the
+selected item's position as `current/total`, and **Feeding time** is disabled
+once the list is exhausted. The next worksheet row and served items are saved,
+so progress continues after a server restart. Leaving and re-entering Feeding 1
+restarts the list at the first item.
 Each client enters passage `02-Food-001`; choosing **Eat this** shows the
 selected item's strength, speed, and mutation modifiers plus its flavor text.
+Feeding 2 offers are stored separately per player and persist across server
+restarts. Entering Feeding 2 resets offer histories and restarts its size
+sequence.

@@ -172,9 +172,43 @@ You did not eat the $currentFood.name.
 
 You are so hungry.
 
-You lost 1 strength...</tw-passagedata><tw-passagedata pid="9" name="03-Feeding-001" tags="" position="1100,100" size="100,100">&lt;&lt;set $status to &quot;feeding 2&quot;&gt;&gt;
+You lost 1 strength...</tw-passagedata><tw-passagedata pid="9" name="03-Food-001" tags="" position="1100,100" size="100,100">&lt;&lt;set $status to &quot;hungry&quot;&gt;&gt;\
+ ($currentFood.name)
 
-Feeding 2 mode placeholder.</tw-passagedata><tw-passagedata pid="10" name="04-Combat-001" tags="" position="1225,100" size="100,100">&lt;&lt;set $status to &quot;combat 1&quot;&gt;&gt;
+Is this food?
+
+&lt;&lt;link &quot;&gt;Eat this&quot; &quot;03-Ate-It&quot;&gt;&gt;
+  &lt;&lt;set $strength += $currentFood.strengthModifier&gt;&gt;\
+  &lt;&lt;set $speed += $currentFood.speedModifier&gt;&gt;\
+  &lt;&lt;set $status to &quot;Eating&quot;&gt;&gt;\
+&lt;&lt;/link&gt;&gt;
+&lt;&lt;link &quot;&gt;Don&#39;t eat this&quot; &quot;03-Did-Not-Eat&quot;&gt;&gt;
+  &lt;&lt;set $strength -= 1&gt;&gt;\
+  &lt;&lt;set $status to &quot;Not Eating&quot;&gt;&gt;\
+&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="10" name="03-Ate-It" tags="" position="1225,100" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+&lt;&lt;set _str to Math.abs($currentFood.strengthModifier)&gt;&gt;\
+&lt;&lt;set _spd to Math.abs($currentFood.speedModifier)&gt;&gt;\
+
+You ate the $currentFood.name. 
+
+&lt;&lt;if $currentFood.strengthModifier &lt; 0&gt;&gt;\
+  You lost _str strength.\
+  &lt;&lt;elseif $currentFood.strengthModifier &gt; 0&gt;&gt;\
+  You gained _str strength.\
+&lt;&lt;/if&gt;&gt;\
+&lt;&lt;if $currentFood.speedModifier &lt; 0&gt;&gt;\
+  You lost _spd speed.\
+  &lt;&lt;elseif $currentFood.speedModifier &gt; 0&gt;&gt;\
+  You gained _spd speed.\
+&lt;&lt;/if&gt;&gt;
+
+$currentFood.flavorText
+/* Mutation modifier: $currentFood.mutationModifier */</tw-passagedata><tw-passagedata pid="11" name="03-Did-Not-Eat" tags="" position="100,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+You did not eat the $currentFood.name.
+
+You are so hungry.
+
+You lost 1 strength...</tw-passagedata><tw-passagedata pid="12" name="04-Combat-001" tags="" position="225,225" size="100,100">&lt;&lt;set $status to &quot;combat 1&quot;&gt;&gt;
 
 Combat 1 mode placeholder.</tw-passagedata></tw-storydata>
 	<script id="script-sugarcube" type="text/javascript">

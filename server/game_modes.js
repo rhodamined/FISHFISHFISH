@@ -16,9 +16,9 @@ const GAME_MODES = Object.freeze([
   Object.freeze({
     id: 'feeding-2',
     label: 'Feeding 2',
-    passage: '03-Feeding-001',
-    infoText: 'Feeding 2 is coming soon.',
-    hasFeedingControl: false,
+    passage: '03-Food-001',
+    infoText: null,
+    hasFeedingControl: true,
   }),
   Object.freeze({
     id: 'combat-1',

@@ -10,9 +10,14 @@ class GameState {
   constructor() {
     this.players = new Map();
     this.foodDatabase = [];
+    this.feedingTwoFoodDatabase = [];
     this.currentFood = null;
     this.fedFoodIndexes = new Set();
     this.nextFoodIndex = 0;
+    this.feedingTwoCurrentSize = null;
+    this.feedingTwoClicksAtSize = 0;
+    this.feedingTwoOffers = new Map();
+    this.feedingTwoEncountered = new Map();
     this.modeId = 'character-selection';
     this.characterSelectionLocked = false;
     this.gameID = null;
@@ -20,9 +25,10 @@ class GameState {
   }
 
   // Start a game only after validating its full player-ID list.
-  startNewGame(players, foodDatabase = []) {
+  startNewGame(players, foodDatabase = [], feedingTwoFoodDatabase = foodDatabase) {
     const normalizedPlayers = this.normalizePlayers(players);
     const normalizedFoodDatabase = this.normalizeFoodDatabase(foodDatabase);
+    const normalizedFeedingTwoFoodDatabase = this.normalizeFoodDatabase(feedingTwoFoodDatabase);
     const gameID = this.createGameID();
     this.players = new Map(normalizedPlayers.map(({ playerId, color }) => [
       playerId,
@@ -36,9 +42,11 @@ class GameState {
       },
     ]));
     this.foodDatabase = normalizedFoodDatabase;
+    this.feedingTwoFoodDatabase = normalizedFeedingTwoFoodDatabase;
     this.currentFood = null;
     this.fedFoodIndexes = new Set();
     this.nextFoodIndex = 0;
+    this.resetFeedingTwoState();
     this.modeId = 'character-selection';
     this.characterSelectionLocked = false;
     this.gameID = gameID;
@@ -78,6 +86,9 @@ class GameState {
       return player;
     }));
     const normalizedFoodDatabase = this.normalizeFoodDatabase(state.foodDatabase ?? []);
+    const normalizedFeedingTwoFoodDatabase = this.normalizeFoodDatabase(
+      state.feedingTwoFoodDatabase ?? state.foodDatabase ?? [],
+    );
     const normalizedCurrentFood = state.currentFood
       ? this.normalizeFoodDatabase([state.currentFood])[0]
       : null;
@@ -143,9 +154,11 @@ class GameState {
       },
     ]));
     this.foodDatabase = normalizedFoodDatabase;
+    this.feedingTwoFoodDatabase = normalizedFeedingTwoFoodDatabase;
     this.currentFood = normalizedCurrentFood;
     this.fedFoodIndexes = normalizedFedFoodIndexes;
     this.nextFoodIndex = normalizedNextFoodIndex;
+    this.restoreFeedingTwoState(state.feedingTwoState);
     this.modeId = modeId;
     this.characterSelectionLocked = characterSelectionLocked;
     this.gameID = state.gameID;
@@ -157,9 +170,11 @@ class GameState {
       version: 1,
       gameID: this.gameID,
       foodDatabase: this.foodDatabase.map((food) => ({ ...food })),
+      feedingTwoFoodDatabase: this.feedingTwoFoodDatabase.map((food) => ({ ...food })),
       currentFood: this.currentFood ? { ...this.currentFood } : null,
       fedFoodIndexes: Array.from(this.fedFoodIndexes),
       nextFoodIndex: this.nextFoodIndex,
+      feedingTwoState: this.getFeedingTwoState(),
       modeId: this.modeId,
       characterSelectionLocked: this.characterSelectionLocked,
       players: Array.from(this.players, ([playerId, player]) => ({
@@ -264,6 +279,168 @@ class GameState {
     return this.foodDatabase.map((food) => ({ ...food }));
   }
 
+  getFeedingTwoFoodDatabase() {
+    return this.feedingTwoFoodDatabase.map((food) => ({ ...food }));
+  }
+
+  getFeedingTwoSizes() {
+    return [...new Set(this.feedingTwoFoodDatabase.map((food) => food.size))]
+      .sort((first, second) => first - second);
+  }
+
+  resetFeedingTwoState() {
+    this.feedingTwoCurrentSize = this.getFeedingTwoSizes()[0] ?? null;
+    this.feedingTwoClicksAtSize = 0;
+    this.feedingTwoOffers = new Map();
+    this.feedingTwoEncountered = new Map(
+      Array.from(this.players.keys(), (playerId) => [playerId, new Set()]),
+    );
+  }
+
+  getFeedingTwoState() {
+    return {
+      currentSize: this.feedingTwoCurrentSize,
+      clicksAtSize: this.feedingTwoClicksAtSize,
+      offers: Object.fromEntries(this.feedingTwoOffers),
+      encountered: Object.fromEntries(
+        Array.from(this.feedingTwoEncountered, ([playerId, foodIndexes]) => [
+          playerId,
+          Array.from(foodIndexes),
+        ]),
+      ),
+    };
+  }
+
+  restoreFeedingTwoState(state) {
+    if (state === undefined || state === null) {
+      this.resetFeedingTwoState();
+      return;
+    }
+
+    const sizes = this.getFeedingTwoSizes();
+    if ((state.currentSize !== null && !sizes.includes(state.currentSize))
+      || (state.currentSize === null && sizes.length > 0)
+      || !Number.isInteger(state.clicksAtSize)
+      || state.clicksAtSize < 0
+      || (state.clicksAtSize > 1
+        && !(state.clicksAtSize === 2
+          && sizes.indexOf(state.currentSize) === sizes.length - 1))
+      || !state.offers
+      || typeof state.offers !== 'object'
+      || Array.isArray(state.offers)
+      || !state.encountered
+      || typeof state.encountered !== 'object'
+      || Array.isArray(state.encountered)) {
+      throw new Error('Saved Feeding 2 state is invalid.');
+    }
+
+    const offers = new Map();
+    for (const [playerId, foodIndex] of Object.entries(state.offers)) {
+      if (!this.players.has(playerId)
+        || !Number.isInteger(foodIndex)
+        || foodIndex < 0
+        || foodIndex >= this.feedingTwoFoodDatabase.length) {
+        throw new Error('Saved Feeding 2 offers are invalid.');
+      }
+      offers.set(playerId, foodIndex);
+    }
+
+    const encountered = new Map();
+    for (const playerId of this.players.keys()) {
+      const foodIndexes = state.encountered[playerId] ?? [];
+      if (!Array.isArray(foodIndexes)
+        || foodIndexes.some((foodIndex) => (
+          !Number.isInteger(foodIndex)
+          || foodIndex < 0
+          || foodIndex >= this.feedingTwoFoodDatabase.length
+        ))
+        || new Set(foodIndexes).size !== foodIndexes.length) {
+        throw new Error(`Saved Feeding 2 encounter history for ${playerId} is invalid.`);
+      }
+      encountered.set(playerId, new Set(foodIndexes));
+      const offer = offers.get(playerId);
+      if (offer !== undefined && !encountered.get(playerId).has(offer)) {
+        throw new Error(`Saved Feeding 2 offer for ${playerId} was not marked as encountered.`);
+      }
+    }
+    if (Object.keys(state.encountered).some((playerId) => !this.players.has(playerId))) {
+      throw new Error('Saved Feeding 2 encounter history contains an unknown player.');
+    }
+
+    this.feedingTwoCurrentSize = state.currentSize;
+    this.feedingTwoClicksAtSize = state.clicksAtSize;
+    this.feedingTwoOffers = offers;
+    this.feedingTwoEncountered = encountered;
+  }
+
+  getFeedingTwoProgress() {
+    const sizes = this.getFeedingTwoSizes();
+    const sizeIndex = sizes.indexOf(this.feedingTwoCurrentSize);
+    const complete = sizeIndex === sizes.length - 1
+      && this.feedingTwoClicksAtSize === 2;
+    return {
+      currentSize: this.feedingTwoCurrentSize,
+      clicksAtSize: this.feedingTwoClicksAtSize,
+      clicksPerSize: 2,
+      complete,
+    };
+  }
+
+  getPlayerFeedingTwoFood(playerId) {
+    const foodIndex = this.feedingTwoOffers.get(playerId);
+    return foodIndex === undefined
+      ? null
+      : { ...this.feedingTwoFoodDatabase[foodIndex] };
+  }
+
+  offerFeedingTwoFood(playerId) {
+    if (!this.players.has(playerId) || this.feedingTwoCurrentSize === null) return null;
+    const encountered = this.feedingTwoEncountered.get(playerId) ?? new Set();
+    this.feedingTwoEncountered.set(playerId, encountered);
+    const eligibleIndexes = this.feedingTwoFoodDatabase
+      .map((food, foodIndex) => ({ food, foodIndex }))
+      .filter(({ food, foodIndex }) => (
+        food.size === this.feedingTwoCurrentSize && !encountered.has(foodIndex)
+      ))
+      .map(({ foodIndex }) => foodIndex);
+    if (eligibleIndexes.length === 0) return null;
+
+    const foodIndex = eligibleIndexes[randomInt(eligibleIndexes.length)];
+    encountered.add(foodIndex);
+    this.feedingTwoOffers.set(playerId, foodIndex);
+    return { ...this.feedingTwoFoodDatabase[foodIndex] };
+  }
+
+  advanceFeedingTwo(playerIds) {
+    const progress = this.getFeedingTwoProgress();
+    if (progress.complete || progress.currentSize === null) {
+      return { changed: false, offers: {}, progress, exhausted: true };
+    }
+
+    const offers = {};
+    for (const playerId of playerIds) {
+      const food = this.offerFeedingTwoFood(playerId);
+      if (food) offers[playerId] = food;
+    }
+
+    this.feedingTwoClicksAtSize += 1;
+    if (this.feedingTwoClicksAtSize === 2) {
+      const sizes = this.getFeedingTwoSizes();
+      const sizeIndex = sizes.indexOf(this.feedingTwoCurrentSize);
+      if (sizeIndex < sizes.length - 1) {
+        this.feedingTwoCurrentSize = sizes[sizeIndex + 1];
+        this.feedingTwoClicksAtSize = 0;
+      }
+    }
+
+    return {
+      changed: true,
+      offers,
+      progress: this.getFeedingTwoProgress(),
+      exhausted: false,
+    };
+  }
+
   chooseFoodForFeeding() {
     while (this.nextFoodIndex < this.foodDatabase.length
       && this.fedFoodIndexes.has(this.nextFoodIndex)) {
@@ -333,6 +510,7 @@ class GameState {
       infoText: mode.infoText,
       hasFeedingControl: mode.hasFeedingControl,
       characterSelectionLocked: this.characterSelectionLocked,
+      feedingTwoProgress: this.getFeedingTwoProgress(),
     };
   }
 
@@ -341,6 +519,7 @@ class GameState {
       modeId: this.modeId,
       characterSelectionLocked: this.characterSelectionLocked,
       feedingState: this.getFeedingState(),
+      feedingTwoState: this.getFeedingTwoState(),
     };
   }
 
@@ -349,6 +528,7 @@ class GameState {
       throw new Error('Mode transition state is invalid.');
     }
     this.restoreFeedingState(state.feedingState);
+    this.restoreFeedingTwoState(state.feedingTwoState);
     this.modeId = state.modeId;
     this.characterSelectionLocked = state.characterSelectionLocked;
   }
@@ -366,6 +546,7 @@ class GameState {
     this.currentFood = null;
     this.fedFoodIndexes = new Set();
     this.nextFoodIndex = 0;
+    if (modeId === 'feeding-2') this.resetFeedingTwoState();
     this.modeId = modeId;
     if (modeId !== 'character-selection') this.characterSelectionLocked = true;
     return { ok: true, changed: true, mode: this.getModeState() };
@@ -538,6 +719,9 @@ class GameState {
         cardState: player.cardState,
         playerName: player.variables.name,
         playerVariableStatus: player.variables.status,
+        ...(this.modeId === 'feeding-2'
+          ? { feedingTwoOffer: this.getPlayerFeedingTwoFood(playerId) }
+          : {}),
         status: player.playerToken ? 'joined' : 'available',
         connectionStatus: !player.playerToken
           ? 'not joined'

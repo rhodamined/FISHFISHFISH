@@ -5,6 +5,36 @@
   background: #050505;
 }
 
+.feeding-two-aquarium {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.feeding-two-aquarium[hidden] {
+  display: none;
+}
+
+.aquarium-fish {
+  position: absolute;
+  left: var(--fish-left);
+  top: var(--fish-top);
+  width: clamp(2.5rem, 8vw, 6rem);
+  height: clamp(2.5rem, 8vw, 6rem);
+  object-fit: contain;
+  animation: aquarium-float var(--float-duration) ease-in-out var(--float-delay) infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes aquarium-float {
+  from {
+    transform: translate3d(0, 0, 0) rotate(calc(var(--float-rotation) * -1));
+  }
+  to {
+    transform: translate3d(var(--float-drift), -1.25rem, 0) rotate(var(--float-rotation));
+  }
+}
+
 * {
   box-sizing: border-box;
 }
@@ -181,7 +211,21 @@ body {
   color: #dedede;
 }
 
+.player-card.is-feeding-two {
+  align-items: center;
+  text-align: center;
+}
+
+.player-food-offer {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: clamp(1.25rem, 2.5vw, 2rem);
+  font-weight: 700;
+}
+
 .info-card {
+  position: relative;
+  overflow: hidden;
   align-self: start;
   height: clamp(150px, 20vw, 250px);
   grid-column: span 2;
@@ -344,5 +388,9 @@ body {
   *::before,
   *::after {
     transition-duration: 0.01ms !important;
+  }
+
+  .aquarium-fish {
+    animation: none;
   }
 }

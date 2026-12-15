@@ -8,34 +8,50 @@ current food are shared with SugarCube.
 | Mode | Meaning | Entry event | Story behavior | Dashboard behavior |
 |---|---|---|---|---|
 | `character-selection` | Initial game mode; players join and enter their names. | The game initializes or a new game starts. | Players remain in the existing join/name flow. | Shows `FISH GAME`; becomes unavailable after leaving this mode. |
-| `feeding-1` | First feeding mode, using the existing ordered food database. | Dashboard operator selects **Feeding 1**. | Joined players enter `02-Food-001`; the server selects the first food. | Shows the current food and its `current/total` position; **Feeding time** advances the list and is disabled after the last item. Leaving and re-entering resets the list to its first item. |
-| `feeding-2` | Placeholder for a future feeding data source. | Dashboard operator selects **Feeding 2**. | Joined players enter `03-Feeding-001`. | Shows placeholder text; no feeding control. |
+| `feeding-1` | First feeding mode, using the ordered worksheet-index-2 database. | Dashboard operator selects **Feeding 1**. | Joined players enter `02-Food-001`; the server selects the first food. | Shows the current food and its `current/total` position; **Feeding time** advances the list and is disabled after the last item. Leaving and re-entering resets the list to its first item. |
+| `feeding-2` | Individual random food offers from the worksheet-index-3 database. | Dashboard operator selects **Feeding 2**. | Joined players enter `03-Food-001`; each receives their own `currentFood` offer when one is assigned. | Player cards show each player's offered food name; the Info Card displays floating numbered fish images. **Feeding time** offers unseen foods at the current size; size advances after two clicks and stops at the largest distinct size. |
 | `combat-1` | Placeholder for future combat behavior. | Dashboard operator selects **Combat 1**. | Joined players enter `04-Combat-001`. | Shows placeholder text; no combat controls yet. |
 
 The server owns the mode catalog, validates transitions, and persists the
 active mode. Leaving Character Selection locks it until a new game starts.
-Selecting the already-active mode does not repeat its entry behavior.
+Selecting the already-active mode does not repeat its entry behavior. Entering
+Feeding 2 resets its per-player offer histories and restarts the size sequence.
+Offer history means foods assigned by the server, not foods accepted or eaten.
+Different players may receive the same food; an individual player will not
+receive the same food twice during one visit to Feeding 2. A late-joining
+player receives an offer immediately at the current size without advancing the
+global click counter. After two clicks at the largest size, further clicks are
+no-ops and report that no new foods are available; unoffered foods at earlier
+sizes are not revisited.
 
 ## Current food synchronization
 
-The server owns the selected current food. It persists that selection and
-includes both active mode and food in the successful `game:join` acknowledgement
-for first joins and reconnects. The client restores the mode passage and
-SugarCube `currentFood`. If no food is selected, the acknowledgement carries
-`null`, clearing stale client data.
+The server owns the selected current food. Feeding 1 persists one shared
+selection; Feeding 2 persists an individual offer per player. The successful
+`game:join` acknowledgement includes the active mode and that player's
+appropriate current food. The client restores the mode passage and SugarCube
+`currentFood`. If no food is selected, the acknowledgement carries `null`,
+clearing stale client data.
 
 The `game:mode:changed` event navigates players to the selected mode's entry
-passage. The `feeding:food` event updates the selected food and returns players
-to the Feeding 1 passage without changing modes. Food is shared game state,
-not part of per-player variables.
+passage. The `feeding:food` event updates a player's selected food and returns
+them to the active Feeding mode passage without changing modes. Food offers
+are game state, not part of per-player variables.
 
 ## Feeding order and progress
 
-The dashboard's **Feeding time** control is available only in Feeding 1 and
-serves food sequentially in worksheet order, regardless of item size. Each row
-is served at most once during a visit to Feeding 1. The server persists the
-cursor and served rows across restarts. Leaving and re-entering Feeding 1
-resets its cursor and served rows. Starting a new game also resets them.
+In Feeding 1, **Feeding time** serves food sequentially in worksheet order,
+regardless of item size. Each row is served at most once during a visit to
+Feeding 1. The server persists the cursor and served rows across restarts.
+Leaving and re-entering Feeding 1 resets its cursor and served rows. Starting
+a new game also resets them.
+
+In Feeding 2, the server randomly offers each joined player one food they have
+not previously been offered at the current size. The current size advances
+after every two button clicks through distinct sizes in ascending order, then
+stops at the largest size. The global size and click progress, each player's
+current offer, and each player's encountered worksheet-row indexes are
+persisted. Leaving and re-entering Feeding 2 resets this state.
 
 ## State ownership
 
@@ -43,6 +59,8 @@ resets its cursor and served rows. Starting a new game also resets them.
 |---|---|---|
 | Active mode and Character Selection lock | Server game state | Mode ID and lock are persisted; clients receive the active mode on join/reconnect and mode transitions. |
 | Current food and Feeding 1 progress | Server game state | Current selection, next worksheet-row index, and served rows are persisted; mode entry and food advances are sent to clients. |
+| Feeding 2 database | Google Sheets worksheet index 3, normalized by the server | Loaded at startup and new-game time; persisted separately from the Feeding 1 database. |
+| Feeding 2 size progression and per-player offers/history | Server game state | Persisted across restarts; reset when entering Feeding 2 or starting a new game. |
 | Player variables | Server game state, synchronized from SugarCube | Defaults and supported keys are defined in `shared/player-variables.js`; values are persisted per player and returned on join/reconnect. Twine's `StoryInit` defaults are tested against this contract. |
 
 Update this catalog whenever a phase transition or server-to-story

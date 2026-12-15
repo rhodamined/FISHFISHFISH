@@ -79,6 +79,72 @@ test('stores, validates, and returns a copy of the food database', () => {
   assert.equal(gameState.getFoodDatabase()[0].name, 'Seaweed');
 });
 
+test('persists separate Feeding 2 data and resets randomized per-player offers on entry', () => {
+  const gameState = new GameState();
+  const feedingOne = [{
+    name: 'Kelp',
+    size: 1,
+    speedModifier: 0,
+    strengthModifier: 1,
+    mutationModifier: 0,
+    flavorText: 'Green.',
+  }];
+  const feedingTwo = [
+    { ...feedingOne[0], name: 'Pearl', size: 1 },
+    { ...feedingOne[0], name: 'Clam', size: 1 },
+    { ...feedingOne[0], name: 'Coral', size: 2 },
+  ];
+  gameState.startNewGame(['FISH1', 'FISH2'], feedingOne, feedingTwo);
+  assert.deepEqual(gameState.getFeedingTwoFoodDatabase(), feedingTwo);
+
+  gameState.setMode('feeding-2');
+  assert.deepEqual(gameState.getFeedingTwoProgress(), {
+    currentSize: 1,
+    clicksAtSize: 0,
+    clicksPerSize: 2,
+    complete: false,
+  });
+  const initialOffer = gameState.offerFeedingTwoFood('FISH1');
+  assert.ok(['Pearl', 'Clam'].includes(initialOffer.name));
+  assert.deepEqual(gameState.getPlayerFeedingTwoFood('FISH1'), initialOffer);
+
+  const firstClick = gameState.advanceFeedingTwo(['FISH1', 'FISH2']);
+  assert.equal(firstClick.changed, true);
+  assert.equal(firstClick.progress.currentSize, 1);
+  assert.equal(firstClick.progress.clicksAtSize, 1);
+  assert.notEqual(firstClick.offers.FISH1.name, initialOffer.name);
+
+  const savedState = gameState.getPersistentState();
+  const restored = new GameState();
+  restored.restorePersistentState(savedState);
+  assert.deepEqual(restored.getFeedingTwoFoodDatabase(), feedingTwo);
+  assert.deepEqual(restored.getPlayerFeedingTwoFood('FISH1'), firstClick.offers.FISH1);
+  assert.deepEqual(restored.getFeedingTwoProgress(), firstClick.progress);
+
+  const secondClick = restored.advanceFeedingTwo(['FISH1', 'FISH2']);
+  assert.equal(secondClick.progress.currentSize, 2);
+  assert.equal(secondClick.progress.clicksAtSize, 0);
+  assert.equal(secondClick.offers.FISH1, undefined);
+  assert.ok(secondClick.offers.FISH2);
+
+  restored.advanceFeedingTwo(['FISH1', 'FISH2']);
+  const finalClick = restored.advanceFeedingTwo(['FISH1', 'FISH2']);
+  assert.equal(finalClick.progress.complete, true);
+  assert.equal(finalClick.progress.currentSize, 2);
+  assert.equal(finalClick.progress.clicksAtSize, 2);
+  assert.equal(restored.advanceFeedingTwo(['FISH1', 'FISH2']).changed, false);
+
+  restored.setMode('feeding-1');
+  restored.setMode('feeding-2');
+  assert.deepEqual(restored.getFeedingTwoProgress(), {
+    currentSize: 1,
+    clicksAtSize: 0,
+    clicksPerSize: 2,
+    complete: false,
+  });
+  assert.equal(restored.getPlayerFeedingTwoFood('FISH1'), null);
+});
+
 test('associates validated color hex codes with player IDs and persists them', () => {
   const gameState = new GameState();
   gameState.startNewGame([

@@ -203,9 +203,15 @@ function registerSocketHandlers(
         const mode = gameState.getModeState();
         io.to('dashboard:admins').emit('dashboard:mode-state', mode);
         io.to('dashboard:admins').emit('dashboard:feeding-food', { food, progress });
+        io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());
         for (const player of gameState.getDashboardState().players) {
           if (player.status === 'joined') {
-            io.to(`player:${player.playerId}`).emit('game:mode:changed', { mode, food });
+            io.to(`player:${player.playerId}`).emit('game:mode:changed', {
+              mode,
+              food: mode.id === 'feeding-2'
+                ? gameState.getPlayerFeedingTwoFood(player.playerId)
+                : food,
+            });
           }
         }
         acknowledge({ ok: true, changed: true, mode, food, progress });
@@ -231,7 +237,7 @@ function registerSocketHandlers(
         acknowledge({ ok: false, error: 'state_save_unavailable' });
         return;
       }
-      if (gameState.getModeState().id !== 'feeding-1') {
+      if (!['feeding-1', 'feeding-2'].includes(gameState.getModeState().id)) {
         acknowledge({ ok: false, error: 'mode_not_active' });
         return;
       }
@@ -241,10 +247,55 @@ function registerSocketHandlers(
           acknowledge({ ok: false, error: 'reset_in_progress' });
           return;
         }
-        if (gameState.getModeState().id !== 'feeding-1') {
+        const modeId = gameState.getModeState().id;
+        if (!['feeding-1', 'feeding-2'].includes(modeId)) {
           acknowledge({ ok: false, error: 'mode_not_active' });
           return;
         }
+        if (modeId === 'feeding-2') {
+          const previousFeedingTwoState = gameState.getFeedingTwoState();
+          const joinedPlayerIds = gameState.getDashboardState().players
+            .filter((player) => player.status === 'joined')
+            .map((player) => player.playerId);
+          const result = gameState.advanceFeedingTwo(joinedPlayerIds);
+          if (!result.changed) {
+            acknowledge({
+              ok: true,
+              changed: false,
+              exhausted: true,
+              progress: result.progress,
+            });
+            return;
+          }
+
+          try {
+            await saveGameState(gameState.getPersistentState());
+          } catch (error) {
+            gameState.restoreFeedingTwoState(previousFeedingTwoState);
+            console.error(`[Game ${gameState.gameID}] Unable to persist Feeding 2 offers.`, error);
+            acknowledge({ ok: false, error: 'state_save_failed' });
+            return;
+          }
+
+          const state = gameState.getDashboardState();
+          io.to('dashboard:admins').emit('dashboard:state', state);
+          io.to('dashboard:admins').emit('dashboard:mode-state', gameState.getModeState());
+          for (const [playerId, food] of Object.entries(result.offers)) {
+            io.to(`player:${playerId}`).emit('feeding:food', {
+              modeId: 'feeding-2',
+              food,
+              passage: gameState.getModeState().passage,
+            });
+          }
+          acknowledge({
+            ok: true,
+            changed: true,
+            offers: result.offers,
+            progress: result.progress,
+          });
+          return;
+        }
+
         const previousFeedingState = gameState.getFeedingState();
         const food = gameState.chooseFoodForFeeding();
         if (!food) {
@@ -265,7 +316,10 @@ function registerSocketHandlers(
         io.to('dashboard:admins').emit('dashboard:feeding-food', { food, progress });
         for (const player of gameState.getDashboardState().players) {
           if (player.status === 'joined') {
-            io.to(`player:${player.playerId}`).emit('feeding:food', { food });
+            io.to(`player:${player.playerId}`).emit('feeding:food', {
+              modeId: 'feeding-1',
+              food,
+            });
           }
         }
         acknowledge({
@@ -309,6 +363,9 @@ function registerSocketHandlers(
         refreshedGameData = {
           players: gameState.normalizePlayers(sheetData?.players),
           foodDatabase: gameState.normalizeFoodDatabase(sheetData?.foodDatabase),
+          feedingTwoFoodDatabase: gameState.normalizeFoodDatabase(
+            sheetData?.feedingTwoFoodDatabase,
+          ),
         };
       } catch (error) {
         console.error(`[Game ${gameState.gameID}] Unable to reload game data from Google Sheets.`, error);
@@ -324,7 +381,11 @@ function registerSocketHandlers(
       let newStateSaved = false;
 
       try {
-        gameState.startNewGame(refreshedGameData.players, refreshedGameData.foodDatabase);
+        gameState.startNewGame(
+          refreshedGameData.players,
+          refreshedGameData.foodDatabase,
+          refreshedGameData.feedingTwoFoodDatabase,
+        );
         const state = gameState.getDashboardState();
         await saveGameState(gameState.getPersistentState());
         newStateSaved = true;
@@ -340,7 +401,7 @@ function registerSocketHandlers(
         });
         io.to('dashboard:admins').emit('dashboard:mode-state', gameState.getModeState());
         io.to('dashboard:admins').emit('dashboard:state', state);
-        console.info(`[Google Sheets] Sync successful for game ${state.gameID}: loaded ${state.players.length} player IDs and ${refreshedGameData.foodDatabase.length} food items.`);
+        console.info(`[Google Sheets] Sync successful for game ${state.gameID}: loaded ${state.players.length} player IDs, ${refreshedGameData.foodDatabase.length} Feeding 1 foods, and ${refreshedGameData.feedingTwoFoodDatabase.length} Feeding 2 foods.`);
         console.info(`[Game ${state.gameID}] New game started with ${state.players.length} player IDs.`);
         acknowledge({ ok: true, state });
       } catch (error) {
@@ -390,6 +451,9 @@ function registerSocketHandlers(
         return;
       }
 
+      const previousFeedingTwoState = typeof gameState.getFeedingTwoState === 'function'
+        ? gameState.getFeedingTwoState()
+        : null;
       try {
         await socket.join(`player:${claim.playerId}`);
         if (!gameState.markPlayerConnected(claim.playerId, claim.playerToken, socket.id)) {
@@ -402,9 +466,16 @@ function registerSocketHandlers(
         }
         joinedPlayerId = claim.playerId;
         joinedPlayerToken = claim.playerToken;
+        const modeBeforeJoinSave = gameState.getModeState?.();
+        if (claim.newlyClaimed && modeBeforeJoinSave?.id === 'feeding-2') {
+          gameState.offerFeedingTwoFood(claim.playerId);
+        }
         try {
           await saveGameState(gameState.getPersistentState());
         } catch (error) {
+          if (claim.newlyClaimed && previousFeedingTwoState) {
+            gameState.restoreFeedingTwoState(previousFeedingTwoState);
+          }
           if (claim.newlyClaimed) {
             gameState.releasePlayerClaim(claim.playerId, claim.playerToken, socket.id);
           } else {
@@ -430,17 +501,23 @@ function registerSocketHandlers(
         const mode = typeof gameState.getModeState === 'function'
           ? { mode: gameState.getModeState() }
           : {};
+        const currentFood = mode.mode?.id === 'feeding-2'
+          ? gameState.getPlayerFeedingTwoFood(claim.playerId)
+          : gameState.getCurrentFood();
         acknowledge({
           ok: true,
           gameID: gameState.gameID,
           playerId: claim.playerId,
           playerToken: claim.playerToken,
           variables: gameState.getPlayerVariables(claim.playerId),
-          currentFood: gameState.getCurrentFood(),
+          currentFood,
           ...mode,
         });
         io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());
       } catch (error) {
+        if (claim.newlyClaimed && previousFeedingTwoState) {
+          gameState.restoreFeedingTwoState(previousFeedingTwoState);
+        }
         if (claim.newlyClaimed) {
           gameState.releasePlayerClaim(claim.playerId, claim.playerToken, socket.id);
         } else {

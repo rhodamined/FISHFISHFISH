@@ -59,11 +59,17 @@ async function startServer() {
   const savedState = await stateStore.load();
   if (savedState) {
     let migratedSavedState = false;
-    if (!Array.isArray(savedState.foodDatabase)) {
+    if (!Array.isArray(savedState.foodDatabase)
+      || !Array.isArray(savedState.feedingTwoFoodDatabase)) {
       const gameData = await readGameDataFromGSheet();
-      savedState.foodDatabase = gameData.foodDatabase;
+      if (!Array.isArray(savedState.foodDatabase)) {
+        savedState.foodDatabase = gameData.foodDatabase;
+      }
+      if (!Array.isArray(savedState.feedingTwoFoodDatabase)) {
+        savedState.feedingTwoFoodDatabase = gameData.feedingTwoFoodDatabase;
+      }
       migratedSavedState = true;
-      console.info(`[Google Sheets] Loaded ${gameData.foodDatabase.length} food items to upgrade the saved game state.`);
+      console.info(`[Google Sheets] Loaded food worksheets to upgrade the saved game state.`);
     }
     gameState.restorePersistentState(savedState);
     if (migratedSavedState) {
@@ -72,9 +78,13 @@ async function startServer() {
     console.info(`[Game ${gameState.gameID}] Restored saved game state with ${savedState.players.length} player IDs.`);
   } else {
     const gameData = await readGameDataFromGSheet();
-    gameState.startNewGame(gameData.players, gameData.foodDatabase);
+    gameState.startNewGame(
+      gameData.players,
+      gameData.foodDatabase,
+      gameData.feedingTwoFoodDatabase,
+    );
     await stateStore.save(gameState.getPersistentState());
-    console.info(`[Google Sheets] Sync successful for game ${gameState.gameID}: loaded ${gameData.players.length} player IDs and ${gameData.foodDatabase.length} food items.`);
+    console.info(`[Google Sheets] Sync successful for game ${gameState.gameID}: loaded ${gameData.players.length} player IDs, ${gameData.foodDatabase.length} Feeding 1 foods, and ${gameData.feedingTwoFoodDatabase.length} Feeding 2 foods.`);
   }
   registerSocketHandlers(
     io,

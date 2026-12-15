@@ -10,13 +10,13 @@ const dotenv = require('dotenv');
 dotenv.config();
 const FISH_SHEETID = process.env.FISH_SHEETID;
 
-function readFoodDatabase(sheet) {
+function readFoodDatabase(sheet, worksheetIndex = 2) {
   if (!sheet) {
-    throw new Error('The configured Google spreadsheet does not contain the food worksheet at index 2.');
+    throw new Error(`The configured Google spreadsheet does not contain a food worksheet at index ${worksheetIndex}.`);
   }
 
   if (sheet.rowCount < 1) {
-    throw new Error('The food worksheet must contain a header row.');
+    throw new Error(`The food worksheet at index ${worksheetIndex} must contain a header row.`);
   }
 
   const rows = [];
@@ -52,7 +52,7 @@ function readFoodDatabase(sheet) {
   return rows;
 }
 
-// Load player IDs and the food database together from worksheet indexes 0 and 2.
+// Load player IDs and both food databases from worksheet indexes 0, 2, and 3.
 async function readGameDataFromGSheet() {
   if (!FISH_SHEETID) {
     throw new Error('FISH_SHEETID must be configured before reading game data from Google Sheets.');
@@ -84,16 +84,21 @@ async function readGameDataFromGSheet() {
     return playerId ? { playerId, color: color || null } : null;
   }).filter(Boolean);
 
-  // FOOD 1 database is in sheet index 2.
   const foodSheet = doc.sheetsByIndex[2];
   if (!foodSheet) {
-    throw new Error('The configured Google spreadsheet does not contain the food worksheet at index 2.');
+    throw new Error('The configured Google spreadsheet does not contain a food worksheet at index 2.');
+  }
+  const feedingTwoSheet = doc.sheetsByIndex[3];
+  if (!feedingTwoSheet) {
+    throw new Error('The configured Google spreadsheet does not contain a food worksheet at index 3.');
   }
   await foodSheet.loadCells(`A2:F${foodSheet.rowCount}`);
+  await feedingTwoSheet.loadCells(`A2:F${feedingTwoSheet.rowCount}`);
 
   return {
     players,
-    foodDatabase: readFoodDatabase(foodSheet),
+    foodDatabase: readFoodDatabase(foodSheet, 2),
+    feedingTwoFoodDatabase: readFoodDatabase(feedingTwoSheet, 3),
   };
 }
 

@@ -378,10 +378,15 @@
   });
 
   socket.on('feeding:food', (payload) => {
-    if (activeModeId !== 'feeding-1' || !payload?.food || !window.SugarCube?.State?.variables) return;
+    if (payload?.modeId !== activeModeId
+      || !['feeding-1', 'feeding-2'].includes(activeModeId)
+      || !payload?.food
+      || !window.SugarCube?.State?.variables) return;
 
     window.SugarCube.State.variables.currentFood = payload.food;
-    window.SugarCube.Engine.play('02-Food-001');
+    const passage = payload.passage
+      || (activeModeId === 'feeding-1' ? '02-Food-001' : '03-Food-001');
+    window.SugarCube.Engine.play(passage);
   });
 
   // Show the pending state while Socket.IO establishes or restores a connection.

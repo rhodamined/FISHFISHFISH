@@ -37,6 +37,24 @@ test('reads food rows after the header and skips completely blank rows', () => {
   ]);
 });
 
+test('validates Feeding 2 rows with the same schema and worksheet-specific errors', () => {
+  const rows = [
+    ['Name', 'Size', 'Speed Modifier', 'Strength Modifier', 'Mutation Modifier', 'Flavor Text'],
+    ['Pearl', 1, 0, 2, 1, 'Sweet and rare.'],
+  ];
+
+  assert.deepEqual(readFoodDatabase(makeSheet(rows), 3), [{
+    name: 'Pearl',
+    size: 1,
+    speedModifier: 0,
+    strengthModifier: 2,
+    mutationModifier: 1,
+    flavorText: 'Sweet and rare.',
+  }]);
+  assert.throws(() => readFoodDatabase(null, 3), /food worksheet at index 3/);
+  assert.throws(() => readFoodDatabase(makeSheet([]), 3), /index 3 must contain a header row/);
+});
+
 test('rejects food rows that do not match the worksheet schema', () => {
   assert.throws(() => readFoodDatabase(makeSheet([
     ['Name', 'Size', 'Speed', 'Strength', 'Mutation', 'Flavor'],

@@ -15,8 +15,11 @@
   const gameModeControl = document.querySelector('#game-mode-control');
   const gameModeSelect = document.querySelector('#game-mode');
   const statusDisplayModes = new Set(['full', 'dots', 'hidden']);
+  const aquariumLayouts = new Map();
   let currentStatusDisplayMode = 'full';
   let modeOptions = [];
+  let dashboardState = null;
+  let feedingTwoExhausted = false;
   let activeMode = {
     id: 'character-selection',
     label: 'Character Selection',
@@ -26,6 +29,33 @@
   };
   let currentFood = null;
   let feedingProgress = { index: 0, total: 0 };
+
+  const createAquariumImage = (index) => {
+    let layout = aquariumLayouts.get(index);
+    if (!layout) {
+      layout = {
+        left: `${5 + Math.random() * 75}%`,
+        top: `${10 + Math.random() * 60}%`,
+        duration: `${7 + Math.random() * 9}s`,
+        delay: `${Math.random() * -12}s`,
+        drift: `${-24 + Math.random() * 48}px`,
+        rotation: `${-25 + Math.random() * 50}deg`,
+      };
+      aquariumLayouts.set(index, layout);
+    }
+
+    const image = document.createElement('img');
+    image.className = 'aquarium-fish';
+    image.src = `/dashboard/img/${index + 1}.png`;
+    image.alt = `Fish ${index + 1}`;
+    image.style.setProperty('--fish-left', layout.left);
+    image.style.setProperty('--fish-top', layout.top);
+    image.style.setProperty('--float-duration', layout.duration);
+    image.style.setProperty('--float-delay', layout.delay);
+    image.style.setProperty('--float-drift', layout.drift);
+    image.style.setProperty('--float-rotation', layout.rotation);
+    return image;
+  };
 
   const applyStatusDisplayMode = (mode) => {
     if (!statusDisplayModes.has(mode)) return;
@@ -39,6 +69,7 @@
   // Render the current game ID and player availability as dashboard cards.
   const renderGames = (state) => {
     if (!state || typeof state.gameID !== 'string' || !Array.isArray(state.players)) return;
+    dashboardState = state;
     gameIdDisplay.textContent = state.gameID;
     grid.replaceChildren();
 
@@ -49,7 +80,13 @@
       const card = document.createElement('article');
       card.className = `game-card player-card is-${player.status}`;
 
-      if (player.cardState === 'welcome') {
+      if (activeMode.id === 'feeding-2') {
+        card.classList.add('is-feeding-two');
+        const offer = document.createElement('p');
+        offer.className = 'player-food-offer';
+        offer.textContent = player.feedingTwoOffer?.name || '';
+        card.append(offer);
+      } else if (player.cardState === 'welcome') {
         const welcome = document.createElement('div');
         welcome.className = 'welcome-content';
 
@@ -133,6 +170,13 @@
         infoFood.setAttribute('role', 'status');
         infoFood.setAttribute('aria-live', 'polite');
         infoCard.append(infoFood);
+        const aquarium = document.createElement('div');
+        aquarium.id = 'feeding-two-aquarium';
+        aquarium.className = 'feeding-two-aquarium';
+        state.players.forEach((_, fishIndex) => {
+          aquarium.append(createAquariumImage(fishIndex));
+        });
+        infoCard.append(aquarium);
         grid.append(infoCard);
       }
     });
@@ -214,27 +258,40 @@
   const renderModeDisplay = () => {
     const infoTitle = document.querySelector('#info-card-title');
     const infoFood = document.querySelector('#feeding-food');
+    const aquarium = document.querySelector('#feeding-two-aquarium');
+    const isFeedingTwo = activeMode.id === 'feeding-2';
     if (infoTitle) {
       infoTitle.textContent = activeMode.id === 'character-selection'
         ? 'FISH GAME'
         : activeMode.label.toUpperCase();
-      infoTitle.hidden = activeMode.id === 'feeding-1' && Boolean(currentFood);
+      infoTitle.hidden = isFeedingTwo
+        || (activeMode.id === 'feeding-1' && Boolean(currentFood));
     }
     if (infoFood) {
       infoFood.textContent = activeMode.id === 'feeding-1'
         ? currentFood?.name || 'No food items available.'
         : activeMode.infoText || '';
-      infoFood.hidden = activeMode.id === 'character-selection';
+      infoFood.hidden = activeMode.id === 'character-selection' || isFeedingTwo;
     }
+    if (aquarium) aquarium.hidden = !isFeedingTwo;
 
-    feedingStatus.textContent = activeMode.id === 'feeding-1' && currentFood
-      ? `${feedingProgress.index}/${feedingProgress.total}`
-      : '';
+    if (isFeedingTwo) {
+      const progress = activeMode.feedingTwoProgress || {};
+      feedingStatus.textContent = feedingTwoExhausted || progress.complete
+        ? 'No new foods available.'
+        : progress.currentSize === null
+          ? 'No food sizes available.'
+          : `Size ${progress.currentSize} · ${progress.clicksAtSize}/${progress.clicksPerSize}`;
+    } else {
+      feedingStatus.textContent = activeMode.id === 'feeding-1' && currentFood
+        ? `${feedingProgress.index}/${feedingProgress.total}`
+        : '';
+    }
     feedingTimeButton.hidden = !activeMode.hasFeedingControl || !authenticated;
     feedingTimeButton.disabled = !authenticated
       || !activeMode.hasFeedingControl
-      || feedingProgress.total === 0
-      || feedingProgress.index >= feedingProgress.total;
+      || (activeMode.id === 'feeding-1'
+        && (feedingProgress.total === 0 || feedingProgress.index >= feedingProgress.total));
     gameModeSelect.value = activeMode.id;
     gameModeSelect.disabled = !authenticated;
     renderModeOptions();
@@ -281,6 +338,16 @@
         return;
       }
 
+      if (response.exhausted && !response.changed) {
+        feedingTwoExhausted = true;
+        renderModeDisplay();
+        return;
+      }
+      feedingTwoExhausted = false;
+      if (activeMode.id === 'feeding-2') {
+        renderModeDisplay();
+        return;
+      }
       renderFeedingFood(response.food, response.progress);
     });
   });
@@ -302,7 +369,9 @@
 
   function renderModeState(mode) {
     if (!mode || typeof mode.id !== 'string') return;
+    if (activeMode.id !== mode.id) feedingTwoExhausted = false;
     activeMode = { ...mode };
+    if (dashboardState) renderGames(dashboardState);
     renderModeDisplay();
   };
 
