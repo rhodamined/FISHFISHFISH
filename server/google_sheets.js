@@ -84,6 +84,7 @@ async function readGameDataFromGSheet() {
     return playerId ? { playerId, color: color || null } : null;
   }).filter(Boolean);
 
+  // FOOD 1 database is in sheet index 2.
   const foodSheet = doc.sheetsByIndex[2];
   if (!foodSheet) {
     throw new Error('The configured Google spreadsheet does not contain the food worksheet at index 2.');
