@@ -46,6 +46,23 @@ offer is stored with their current run. Eating or declining it is validated
 and persisted by the server before the player story navigates to a result
 passage.
 
+### Client food decision flow
+
+The client treats SugarCube `$currentFood` as a display cache. `client.js`
+sets it from server join/run acknowledgements, mode transitions, and
+`feeding:food` events; it must not infer the authoritative offer from the
+current passage or player variables. Feeding passages display that offer and
+call `FishGame.resolveFood("eat")` or `FishGame.resolveFood("decline")`.
+
+The client sends the chosen action and displayed food to the server. The
+server verifies the player is alive, has a named current run, and that the
+expected food matches the active-mode pending offer. It applies the choice,
+persists updated player/run state, then returns updated variables, lifecycle,
+food, and result passage. Only a successful acknowledgement should update the
+client's state and navigate; on failure, keep the current passage and show an
+actionable message. A prepared run remains unnamed until valid name input is
+accepted, and cannot resolve food before then.
+
 ## Player runs and death
 
 Each Player ID owns persistent mutation and an ordered history of fish runs.

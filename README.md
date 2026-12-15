@@ -364,6 +364,45 @@ without changing the shared size or click progress. The Feeding 2 passage
 currently remains a placeholder for future story work. **Combat 1** remains a
 placeholder.
 
+### Client food interaction contract
+
+When reviewing or changing the client food system, preserve the separation
+between server-owned food decisions and client-side presentation:
+
+- `client/src/scripts/client.js` owns the Socket.IO/SugarCube bridge.
+  `currentFood` is a SugarCube presentation cache, not the authority for which
+  food may be resolved. The server assigns the offer on mode entry, new-run
+  start, or a `feeding:food` event; the client updates `currentFood` from the
+  corresponding acknowledgement or event and navigates to the supplied or
+  mode-appropriate passage.
+- `client/project/twee/02-FeedingOne.twee` and
+  `client/project/twee/03-FeedingTwo.twee` display `currentFood` and send only
+  the player's `eat` or `decline` intent through
+  `FishGame.resolveFood()`. Keep the offer/result passages aligned between
+  modes, and treat their text as presentation rather than game-state updates.
+- `resolveFood()` submits the intent and displayed food as the expected offer.
+  The server validates that it matches the player's pending offer and active
+  mode, applies the result, persists it, then acknowledges with updated
+  variables, run history, food, and destination passage. The client should
+  update SugarCube state and navigate only after a successful acknowledgement;
+  errors must leave the player on the current passage and be shown to them.
+- A prepared new run is unnamed until the player submits a non-blank name.
+  The client validates this input for feedback, but the server is the
+  integrity boundary: it rejects food decisions for an unnamed run. Preserve
+  this guard so a run cannot eat, decline food, or die before its name is
+  recorded.
+- On join/reconnect and run start/prepare responses, restore server-provided
+  lifecycle data and clear stale `currentFood` when the server sends `null`.
+  Do not synchronize `currentFood` as a player variable or infer an offer from
+  passage history.
+
+When changing this flow, review `client/src/scripts/client.js`, both feeding
+story files, `server/classes/game_state.js`, and the `player:food:resolve`
+handler in `server/socket_handlers.js` together. Add tests for invalid/stale
+offers, unnamed-run rejection, persisted results, and correct passage
+navigation; update `docs/game-state-catalog.md` when ownership or
+synchronization behavior changes.
+
 ### Adding a game mode
 
 Use this file map as the starting point when adding or changing a mode:

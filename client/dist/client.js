@@ -292,12 +292,12 @@
 
   const startRun = (name) => {
     if (!socket.connected || !joinedPlayerId || !playerToken) {
-      showPlayerActionError('Connect to the game server before starting your fish.');
+      showPlayerActionError('The server did not respond. Please try again.');
       return;
     }
     const normalizedName = typeof name === 'string' ? name.trim() : '';
     if (normalizedName === '' || normalizedName.length > 8) {
-      showPlayerActionError('Enter a non-blank name of 1 to 8 characters.');
+      showPlayerActionError('Hint: Enter a name!');
       document.querySelector('#player-name')?.focus();
       return;
     }
@@ -307,8 +307,8 @@
         showPlayerActionError(timeoutError
           ? 'The server did not respond. Please try again.'
           : response?.error === 'invalid_name'
-            ? 'Enter a non-blank name of 1 to 8 characters.'
-            : 'Unable to start a new fish. Please try again.');
+            ? 'Hint: Enter a name!'
+            : 'Error unknown.Please try again.');
         return;
       }
 
