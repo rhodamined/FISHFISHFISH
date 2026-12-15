@@ -268,6 +268,12 @@ body {
   object-fit: contain;
 }
 
+.player-image.is-dead {
+  flex: 0 0 auto;
+  margin-top: auto;
+  transform: rotate(180deg);
+}
+
 .player-video {
   display: block;
   width: 100%;

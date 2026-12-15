@@ -30,7 +30,7 @@
   let currentFood = null;
   let feedingProgress = { index: 0, total: 0 };
 
-  const createAquariumImage = (index) => {
+  const createAquariumImage = (index, player) => {
     let layout = aquariumLayouts.get(index);
     if (!layout) {
       layout = {
@@ -46,8 +46,10 @@
 
     const image = document.createElement('img');
     image.className = 'aquarium-fish';
-    image.src = `/dashboard/img/${index + 1}.png`;
-    image.alt = `Fish ${index + 1}`;
+    image.src = player.dead
+      ? `/dashboard/img/dead_${index + 1}.png`
+      : `/dashboard/img/${index + 1}.png`;
+    image.alt = player.dead ? `Dead fish ${index + 1}` : `Fish ${index + 1}`;
     image.style.setProperty('--fish-left', layout.left);
     image.style.setProperty('--fish-top', layout.top);
     image.style.setProperty('--float-duration', layout.duration);
@@ -96,9 +98,13 @@
         welcomeTitle.textContent = `> ${(player.playerVariableStatus || '').toUpperCase()}`;
 
         const playerImage = document.createElement('img');
-        playerImage.className = 'player-image';
-        playerImage.src = `/dashboard/img/${index + 1}.png`;
-        playerImage.alt = `Fish ${index + 1}`;
+        playerImage.className = player.dead
+          ? 'player-image is-dead'
+          : 'player-image';
+        playerImage.src = player.dead
+          ? `/dashboard/img/dead_${index + 1}.png`
+          : `/dashboard/img/${index + 1}.png`;
+        playerImage.alt = player.dead ? `Dead fish ${index + 1}` : `Fish ${index + 1}`;
         playerImage.loading = 'lazy';
 
         // const playerVideo = document.createElement('video');
@@ -115,7 +121,11 @@
         playerName.textContent = player.playerName || '';
         if (player.color) playerName.style.color = player.color;
 
-        welcome.append(welcomeTitle, playerImage, playerName);
+        if (player.dead) {
+          welcome.append(welcomeTitle, playerName, playerImage);
+        } else {
+          welcome.append(welcomeTitle, playerImage, playerName);
+        }
         // welcome.append(welcomeTitle, playerVideo, playerName);
         card.append(welcome);
       } else {
@@ -173,8 +183,8 @@
         const aquarium = document.createElement('div');
         aquarium.id = 'feeding-two-aquarium';
         aquarium.className = 'feeding-two-aquarium';
-        state.players.forEach((_, fishIndex) => {
-          aquarium.append(createAquariumImage(fishIndex));
+        state.players.forEach((fish, fishIndex) => {
+          aquarium.append(createAquariumImage(fishIndex, fish));
         });
         infoCard.append(aquarium);
         grid.append(infoCard);

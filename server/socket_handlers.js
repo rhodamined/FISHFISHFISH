@@ -27,6 +27,7 @@ function registerSocketHandlers(
     const lifecycle = gameState.getPlayerLifecycle(playerId);
     if (!lifecycle?.hasStartedRun) return '01-Fish-001';
     if (!lifecycle.alive) return '01-Death-001';
+    if (lifecycle.needsName) return '01-Fish-001';
     if (['feeding-1', 'feeding-2'].includes(mode.id)
       && !gameState.getPlayerPendingFood(playerId)) {
       const status = gameState.getPlayerVariables(playerId)?.status;
@@ -202,8 +203,12 @@ function registerSocketHandlers(
           acknowledge({ ok: false, error: 'reset_in_progress' });
           return;
         }
+        const lifecycle = gameState.getPlayerLifecycle?.(playerId);
+        const isNamingPreparedRun = lifecycle?.alive && lifecycle.needsName;
         const previousFeedingTwoState = gameState.getFeedingTwoState?.();
-        const result = gameState.startPlayerRun(playerId, payload?.name);
+        const result = isNamingPreparedRun
+          ? gameState.setPlayerRunName(playerId, payload?.name)
+          : gameState.startPlayerRun(playerId, payload?.name);
         if (!result.ok) {
           acknowledge(result);
           return;
@@ -211,7 +216,9 @@ function registerSocketHandlers(
 
         const mode = gameState.getModeState();
         let currentFood = null;
-        if (mode.id === 'feeding-1') {
+        if (isNamingPreparedRun) {
+          currentFood = gameState.getPlayerPendingFood(playerId)?.food ?? null;
+        } else if (mode.id === 'feeding-1') {
           currentFood = gameState.getCurrentFood();
           if (currentFood) gameState.setPlayerPendingFood(playerId, mode.id, currentFood);
         } else if (mode.id === 'feeding-2') {
@@ -247,6 +254,74 @@ function registerSocketHandlers(
       };
 
       const pendingUpdate = gameStateWrites.then(startRun, startRun);
+      gameStateWrites = pendingUpdate.catch(() => {});
+      await pendingUpdate;
+    });
+
+    socket.on('player:run:prepare', async (acknowledge) => {
+      if (typeof acknowledge !== 'function') return;
+      if (!joinedPlayerId || !joinedPlayerToken) {
+        acknowledge({ ok: false, error: 'not_joined' });
+        return;
+      }
+      if (gameResetInProgress) {
+        acknowledge({ ok: false, error: 'reset_in_progress' });
+        return;
+      }
+      if (typeof saveGameState !== 'function'
+        || typeof gameState.preparePlayerRun !== 'function') {
+        acknowledge({ ok: false, error: 'run_start_unavailable' });
+        return;
+      }
+
+      const playerId = joinedPlayerId;
+      const prepareRun = async () => {
+        if (gameResetInProgress) {
+          acknowledge({ ok: false, error: 'reset_in_progress' });
+          return;
+        }
+        const previousFeedingTwoState = gameState.getFeedingTwoState?.();
+        const result = gameState.preparePlayerRun(playerId);
+        if (!result.ok) {
+          acknowledge(result);
+          return;
+        }
+
+        const mode = gameState.getModeState();
+        let currentFood = null;
+        if (mode.id === 'feeding-1') {
+          currentFood = gameState.getCurrentFood();
+          if (currentFood) gameState.setPlayerPendingFood(playerId, mode.id, currentFood);
+        } else if (mode.id === 'feeding-2') {
+          gameState.resetPlayerFeedingTwoEncountered(playerId);
+          currentFood = gameState.offerFeedingTwoFood(playerId);
+          if (currentFood) gameState.setPlayerPendingFood(playerId, mode.id, currentFood);
+        }
+
+        try {
+          await saveGameState(gameState.getPersistentState());
+        } catch (error) {
+          gameState.restorePlayerRunSnapshot(playerId, result.previousState);
+          if (previousFeedingTwoState) {
+            gameState.restoreFeedingTwoState(previousFeedingTwoState);
+          }
+          console.error(`[Game ${gameState.gameID}] Unable to persist prepared run for ${playerId}.`, error);
+          acknowledge({ ok: false, error: 'state_save_failed' });
+          return;
+        }
+
+        io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());
+        acknowledge({
+          ok: true,
+          variables: gameState.getPlayerVariables(playerId),
+          lifecycle: gameState.getPlayerLifecycle(playerId),
+          currentFood,
+          mode,
+          passage: '01-Fish-001',
+        });
+      };
+
+      const pendingUpdate = gameStateWrites.then(prepareRun, prepareRun);
       gameStateWrites = pendingUpdate.catch(() => {});
       await pendingUpdate;
     });
@@ -398,7 +473,7 @@ function registerSocketHandlers(
               food: mode.id === 'feeding-2'
                 ? gameState.getPlayerFeedingTwoFood(player.playerId)
                 : food,
-              playerPassage: mode.passage,
+              playerPassage: getPlayerPassage(player.playerId, mode),
             });
           } else if (player.status === 'joined' && !playerHasStartedRun(player.playerId)) {
             io.to(`player:${player.playerId}`).emit('game:mode:changed', {

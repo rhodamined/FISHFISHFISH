@@ -27,7 +27,7 @@ You are so hungry.
 
 You are dead.
 
-Foods eaten across all runs:
+---
 <pre><<print $foodHistory>></pre>
 
 <<link "Start over">>

@@ -696,10 +696,13 @@ class GameState {
       throw new Error('Saved player life state is invalid.');
     }
 
-    const runs = state.runs.map((run) => {
+    const runs = state.runs.map((run, index) => {
+      const currentRunMayBeUnnamed = state.alive
+        && index === state.runs.length - 1
+        && run?.name === '';
       if (!run || typeof run !== 'object' || Array.isArray(run)
         || typeof run.name !== 'string'
-        || run.name.trim() === ''
+        || (run.name.trim() === '' && !currentRunMayBeUnnamed)
         || run.name.length > 80
         || !Array.isArray(run.foodsEaten)
         || run.foodsEaten.some((foodName) => (
@@ -770,6 +773,8 @@ class GameState {
       mutation: lifeState.mutation,
       alive: lifeState.alive,
       hasStartedRun: lifeState.currentRunIndex !== null,
+      needsName: lifeState.currentRunIndex !== null
+        && lifeState.runs[lifeState.currentRunIndex].name === '',
       foodHistory: this.getPlayerFoodHistory(playerId),
     };
   }
@@ -815,6 +820,46 @@ class GameState {
       name: normalizedName,
       mutation: player.lifeState.mutation,
     };
+    return { ok: true, previousState };
+  }
+
+  preparePlayerRun(playerId) {
+    playerId = this.findPlayerId(playerId);
+    if (!playerId) return { ok: false, error: 'not_joined' };
+
+    const player = this.players.get(playerId);
+    if (player.lifeState.alive) return { ok: false, error: 'run_already_active' };
+
+    const previousState = this.getPlayerRunSnapshot(playerId);
+    player.lifeState.runs.push({ name: '', foodsEaten: [] });
+    player.lifeState.currentRunIndex = player.lifeState.runs.length - 1;
+    player.lifeState.alive = true;
+    player.lifeState.pendingFood = null;
+    player.variables = {
+      ...DEFAULT_PLAYER_VARIABLES,
+      name: '',
+      mutation: player.lifeState.mutation,
+    };
+    return { ok: true, previousState };
+  }
+
+  setPlayerRunName(playerId, name) {
+    playerId = this.findPlayerId(playerId);
+    if (!playerId) return { ok: false, error: 'not_joined' };
+    if (typeof name !== 'string' || name.trim() === '' || name.trim().length > 8) {
+      return { ok: false, error: 'invalid_name' };
+    }
+
+    const player = this.players.get(playerId);
+    if (!player.lifeState.alive || player.lifeState.currentRunIndex === null) {
+      return { ok: false, error: 'run_not_active' };
+    }
+    const run = player.lifeState.runs[player.lifeState.currentRunIndex];
+    if (run.name !== '') return { ok: false, error: 'run_name_already_set' };
+
+    const previousState = this.getPlayerRunSnapshot(playerId);
+    run.name = name.trim();
+    player.variables.name = run.name;
     return { ok: true, previousState };
   }
 
@@ -1011,6 +1056,9 @@ class GameState {
         cardState: player.cardState,
         playerName: player.variables.name,
         playerVariableStatus: player.variables.status,
+        ...(player.lifeState.currentRunIndex !== null && !player.lifeState.alive
+          ? { dead: true }
+          : {}),
         ...(this.modeId === 'feeding-2'
           ? { feedingTwoOffer: this.getPlayerFeedingTwoFood(playerId) }
           : {}),

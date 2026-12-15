@@ -132,12 +132,24 @@
   };
 
   const beginNewRun = () => {
-    const variables = window.SugarCube?.State?.variables;
-    if (!variables) return;
-    variables.name = '';
-    variables.status = 'welcome';
-    variables.foodHistory = '';
-    window.SugarCube.Engine.play('01-Fish-001');
+    if (!socket.connected || !joinedPlayerId || !playerToken) {
+      showPlayerActionError('Connect to the game server before starting your fish.');
+      return;
+    }
+    socket.timeout(5000).emit('player:run:prepare', (timeoutError, response) => {
+      if (timeoutError || !response?.ok) {
+        showPlayerActionError(timeoutError
+          ? 'The server did not respond. Please try again.'
+          : 'Unable to start a new fish. Please try again.');
+        return;
+      }
+
+      restorePlayerVariables(response.variables);
+      restorePlayerLifecycle(response.lifecycle);
+      window.SugarCube.State.variables.currentFood = response.currentFood ?? null;
+      activeModeId = response.mode?.id || 'character-selection';
+      window.SugarCube.Engine.play(response.passage);
+    });
   };
 
   const resolveFood = (action) => {

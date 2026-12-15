@@ -210,6 +210,7 @@ test('resolves food on the server, routes death, and keeps dead players out of n
     foodHistory: 'Sharp Kelp',
   });
   assert.equal(savedStates.at(-1).players[0].lifeState.alive, false);
+  assert.equal(gameState.getDashboardState().players[0].dead, true);
 
   await player.handlers.get('player:food:resolve')({ action: 'eat', food }, (result) => {
     response = result;
@@ -227,6 +228,7 @@ test('resolves food on the server, routes death, and keeps dead players out of n
     playerModeEventsBeforeTransition,
   );
 
+  player.handlers.get('disconnect')('transport close');
   const reconnect = new TestSocket();
   onConnection(reconnect);
   await reconnect.handlers.get('game:join')({
@@ -238,6 +240,28 @@ test('resolves food on the server, routes death, and keeps dead players out of n
   assert.equal(response.playerPassage, '01-Death-001');
   assert.equal(response.lifecycle.foodHistory, 'Sharp Kelp');
   assert.equal(response.variables.strength, 0);
+
+  await reconnect.handlers.get('player:run:prepare')((result) => {
+    response = result;
+  });
+  assert.equal(response.ok, true);
+  assert.equal(response.passage, '01-Fish-001');
+  assert.equal(response.lifecycle.needsName, true);
+  assert.equal(response.variables.strength, 1);
+  assert.equal(gameState.getDashboardState().players[0].dead, undefined);
+  assert.ok(broadcasts.some(({ room, event, payload }) => (
+    room === 'dashboard:admins'
+      && event === 'dashboard:state'
+      && payload.players[0].dead === undefined
+  )));
+
+  await reconnect.handlers.get('player:run:start')({ name: 'Newfin' }, (result) => {
+    response = result;
+  });
+  assert.equal(response.passage, '03-Food-001');
+  assert.equal(response.currentFood.name, 'Sharp Kelp');
+  assert.equal(response.lifecycle.needsName, false);
+  assert.equal(gameState.getDashboardState().players[0].dead, undefined);
 });
 
 test('only the joined player can persist and broadcast initialized variables', async () => {

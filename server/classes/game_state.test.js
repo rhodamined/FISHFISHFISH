@@ -83,10 +83,12 @@ test('tracks death, food history across runs, and persistent mutation', () => {
   assert.equal(gameState.getPlayerVariables('FISH1').mutation, 2);
   assert.equal(gameState.getPlayerVariables('FISH1').strength, 0);
   assert.equal(gameState.getPlayerVariables('FISH1').status, 'dead');
+  assert.equal(gameState.getDashboardState().players[0].dead, true);
 
   gameState.setMode('feeding-2');
   const secondRun = gameState.startPlayerRun('FISH1', 'Bubbles');
   assert.equal(secondRun.ok, true);
+  assert.equal(gameState.getDashboardState().players[0].dead, undefined);
   gameState.resetPlayerFeedingTwoEncountered('FISH1');
   const offer = gameState.offerFeedingTwoFood('FISH1');
   gameState.setPlayerPendingFood('FISH1', 'feeding-2', offer);
