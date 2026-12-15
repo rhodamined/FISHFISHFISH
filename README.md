@@ -325,6 +325,12 @@ item. Leaving and re-entering Feeding 1 restarts its list at the first item.
 **Feeding 2** and **Combat 1** currently show
 placeholders in the Info Card and have placeholder player passages.
 
+Across all modes, if the dashboard loses its server connection, it keeps the
+player cards and Info Card as last displayed rather than replacing them with
+empty or placeholder content. The header and connection indicators may still
+change to reflect the disconnection. After reconnecting, the dashboard
+resubscribes and displays the latest state received from the server.
+
 The dashboard subscribes with `dashboard:subscribe` and receives the Game ID
 and Player ID state through `dashboard:state`. The server broadcasts changes
 to connected dashboard clients.

@@ -395,7 +395,6 @@
     feedingTimeButton.hidden = true;
     gameModeControl.hidden = true;
     gameModeSelect.disabled = true;
-    renderFeedingFood(null);
     feedingStatus.textContent = '';
     gameIdInfo.hidden = true;
     statusDisplayControl.hidden = true;
