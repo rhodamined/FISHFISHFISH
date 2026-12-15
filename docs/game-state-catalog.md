@@ -15,7 +15,9 @@ current food are shared with SugarCube.
 The server owns the mode catalog, validates transitions, and persists the
 active mode. Leaving Character Selection locks it until a new game starts.
 Selecting the already-active mode does not repeat its entry behavior. Entering
-Feeding 2 resets its per-player offer histories and restarts the size sequence.
+Feeding 2 resets its per-player offer histories, restarts the size sequence,
+and immediately assigns an initial offer at the first size to each joined
+player. This initial assignment does not count as a button click.
 Offer history means foods assigned by the server, not foods accepted or eaten.
 Different players may receive the same food; an individual player will not
 receive the same food twice during one visit to Feeding 2. A late-joining

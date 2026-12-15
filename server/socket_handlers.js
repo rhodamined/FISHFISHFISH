@@ -190,6 +190,14 @@ function registerSocketHandlers(
         const food = result.mode.id === 'feeding-1'
           ? gameState.chooseFoodForFeeding()
           : null;
+        const feedingTwoOffers = {};
+        if (result.mode.id === 'feeding-2') {
+          for (const player of gameState.getDashboardState().players) {
+            if (player.status !== 'joined') continue;
+            const offer = gameState.offerFeedingTwoFood(player.playerId);
+            if (offer) feedingTwoOffers[player.playerId] = offer;
+          }
+        }
         const progress = gameState.getFeedingProgress();
         try {
           await saveGameState(gameState.getPersistentState());
@@ -214,7 +222,14 @@ function registerSocketHandlers(
             });
           }
         }
-        acknowledge({ ok: true, changed: true, mode, food, progress });
+        acknowledge({
+          ok: true,
+          changed: true,
+          mode,
+          food,
+          progress,
+          offers: feedingTwoOffers,
+        });
       };
 
       const pendingUpdate = gameStateWrites.then(changeMode, changeMode);

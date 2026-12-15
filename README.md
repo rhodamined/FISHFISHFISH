@@ -323,8 +323,10 @@ then advances to the next food, and the dashboard shows its position as
 `current/total` (for example, `1/10`). The button is disabled after the last
 item. Leaving and re-entering Feeding 1 restarts its list at the first item.
 In **Feeding 2**, each joined player receives an individually selected,
-random food offer based on the current size. A player's offer history records
-foods offered by the server, whether or not the player chooses to eat them.
+random food offer based on the current size as soon as the mode is entered.
+This initial offer does not count as a **Feeding time** click. A player's
+offer history records foods offered by the server, whether or not the player
+chooses to eat them.
 Each size stays active for two **Feeding time** clicks, then advances to the
 next distinct size in ascending order. The sequence stops at the largest size;
 foods left unused at earlier sizes are not revisited. A player joining during
