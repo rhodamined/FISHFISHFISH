@@ -1,6 +1,7 @@
 const { randomInt, randomUUID } = require('node:crypto');
 // Shared player-variable defaults and keys are defined in shared/player-variables.js.
 const { defaults: DEFAULT_PLAYER_VARIABLES } = require('../../shared/player-variables');
+const { getGameMode, getModeOptions } = require('../game_modes');
 
 const GAME_ID_CHARACTERS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const PLAYER_CARD_STATES = new Set(['available', 'welcome']);
@@ -12,6 +13,8 @@ class GameState {
     this.currentFood = null;
     this.fedFoodIndexes = new Set();
     this.nextFoodIndex = 0;
+    this.modeId = 'character-selection';
+    this.characterSelectionLocked = false;
     this.gameID = null;
     this.issuedGameIDs = new Set();
   }
@@ -36,6 +39,8 @@ class GameState {
     this.currentFood = null;
     this.fedFoodIndexes = new Set();
     this.nextFoodIndex = 0;
+    this.modeId = 'character-selection';
+    this.characterSelectionLocked = false;
     this.gameID = gameID;
     return gameID;
   }
@@ -109,6 +114,21 @@ class GameState {
       || normalizedNextFoodIndex > normalizedFoodDatabase.length) {
       throw new Error('Saved game state contains an invalid next food index.');
     }
+    const inferredModeId = state.currentFood
+      || normalizedFedFoodIndexes.size > 0
+      || normalizedNextFoodIndex > 0
+      ? 'feeding-1'
+      : 'character-selection';
+    const modeId = state.modeId ?? inferredModeId;
+    if (!getGameMode(modeId)) {
+      throw new Error('Saved game state contains an invalid mode.');
+    }
+    const characterSelectionLocked = state.characterSelectionLocked
+      ?? (modeId !== 'character-selection');
+    if (typeof characterSelectionLocked !== 'boolean'
+      || (modeId !== 'character-selection' && !characterSelectionLocked)) {
+      throw new Error('Saved game state contains an invalid character-selection lock.');
+    }
 
     this.players = new Map(normalizedPlayers.map(({ playerId, color }, index) => [
       playerId,
@@ -126,6 +146,8 @@ class GameState {
     this.currentFood = normalizedCurrentFood;
     this.fedFoodIndexes = normalizedFedFoodIndexes;
     this.nextFoodIndex = normalizedNextFoodIndex;
+    this.modeId = modeId;
+    this.characterSelectionLocked = characterSelectionLocked;
     this.gameID = state.gameID;
     this.issuedGameIDs.add(state.gameID);
   }
@@ -138,6 +160,8 @@ class GameState {
       currentFood: this.currentFood ? { ...this.currentFood } : null,
       fedFoodIndexes: Array.from(this.fedFoodIndexes),
       nextFoodIndex: this.nextFoodIndex,
+      modeId: this.modeId,
+      characterSelectionLocked: this.characterSelectionLocked,
       players: Array.from(this.players, ([playerId, player]) => ({
         playerId,
         color: player.color,
@@ -258,6 +282,13 @@ class GameState {
     return this.currentFood ? { ...this.currentFood } : null;
   }
 
+  getFeedingProgress() {
+    return {
+      index: this.currentFood ? this.nextFoodIndex : 0,
+      total: this.foodDatabase.length,
+    };
+  }
+
   getFeedingState() {
     return {
       currentFood: this.getCurrentFood(),
@@ -287,6 +318,57 @@ class GameState {
       : null;
     this.fedFoodIndexes = new Set(state.fedFoodIndexes);
     this.nextFoodIndex = state.nextFoodIndex;
+  }
+
+  getModeOptions() {
+    return getModeOptions();
+  }
+
+  getModeState() {
+    const mode = getGameMode(this.modeId);
+    return {
+      id: mode.id,
+      label: mode.label,
+      passage: mode.passage,
+      infoText: mode.infoText,
+      hasFeedingControl: mode.hasFeedingControl,
+      characterSelectionLocked: this.characterSelectionLocked,
+    };
+  }
+
+  getModeTransitionState() {
+    return {
+      modeId: this.modeId,
+      characterSelectionLocked: this.characterSelectionLocked,
+      feedingState: this.getFeedingState(),
+    };
+  }
+
+  restoreModeTransitionState(state) {
+    if (!state || !getGameMode(state.modeId) || typeof state.characterSelectionLocked !== 'boolean') {
+      throw new Error('Mode transition state is invalid.');
+    }
+    this.restoreFeedingState(state.feedingState);
+    this.modeId = state.modeId;
+    this.characterSelectionLocked = state.characterSelectionLocked;
+  }
+
+  setMode(modeId) {
+    const mode = getGameMode(modeId);
+    if (!mode) return { ok: false, error: 'invalid_mode' };
+    if (modeId === this.modeId) {
+      return { ok: true, changed: false, mode: this.getModeState() };
+    }
+    if (modeId === 'character-selection' && this.characterSelectionLocked) {
+      return { ok: false, error: 'character_selection_locked' };
+    }
+
+    this.currentFood = null;
+    this.fedFoodIndexes = new Set();
+    this.nextFoodIndex = 0;
+    this.modeId = modeId;
+    if (modeId !== 'character-selection') this.characterSelectionLocked = true;
+    return { ok: true, changed: true, mode: this.getModeState() };
   }
 
   areFoodItemsEqual(first, second) {

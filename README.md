@@ -315,8 +315,15 @@ The first four players are on the top row; the middle row has players 5 and 6
 on either side of a centered **Info Card** spanning two columns; the final
 four players are on the bottom row. The Info Card matches the player cards'
 height. On narrower screens, the grid adapts to two columns or a single column.
-The **Feeding time** control is in the dashboard header. The Info Card shows
-`FISH GAME` until food is served, then displays the selected food item.
+The dashboard header's **Game mode** selector is populated and validated by
+the server. The game starts in **Character Selection**; after leaving that
+mode, it cannot be selected again until a new game starts. Selecting **Feeding
+1** serves the first food in its list. The header's **Feeding time** button
+then advances to the next food, and the dashboard shows its position as
+`current/total` (for example, `1/10`). The button is disabled after the last
+item. Leaving and re-entering Feeding 1 restarts its list at the first item.
+**Feeding 2** and **Combat 1** currently show
+placeholders in the Info Card and have placeholder player passages.
 
 The dashboard subscribes with `dashboard:subscribe` and receives the Game ID
 and Player ID state through `dashboard:state`. The server broadcasts changes
@@ -346,10 +353,13 @@ first initialized and whenever a new game starts, then saved in
 `writeStateToGSheet` helper is not wired into gameplay. Database-backed
 multi-instance coordination remains future work.
 
-The authenticated dashboard's **Feeding time** control serves the next
-unserved food item in the order listed in the food worksheet and sends it to
-joined player clients. All sizes are served in that order, with no repeats.
+The authenticated dashboard's **Feeding time** control is available in
+**Feeding 1**. It serves the next unserved food item in worksheet order and
+sends it to joined player clients; each item is served at most once during a
+visit to Feeding 1. The dashboard shows the selected item's position as
+`current/total`, and **Feeding time** is disabled once the list is exhausted.
 The next worksheet row and served items are saved, so progress continues after
-a server restart.
+a server restart. Leaving and re-entering Feeding 1 restarts the list at the
+first item.
 Each client enters passage `02-Food-001`; choosing **Eat this** shows the
 selected item's strength, speed, and mutation modifiers plus its flavor text.

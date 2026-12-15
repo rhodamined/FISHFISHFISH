@@ -12,9 +12,20 @@
   const statusDisplayControl = document.querySelector('#status-display-control');
   const statusDisplayMode = document.querySelector('#status-display-mode');
   const statusDisplayStatus = document.querySelector('#status-display-status');
+  const gameModeControl = document.querySelector('#game-mode-control');
+  const gameModeSelect = document.querySelector('#game-mode');
   const statusDisplayModes = new Set(['full', 'dots', 'hidden']);
   let currentStatusDisplayMode = 'full';
+  let modeOptions = [];
+  let activeMode = {
+    id: 'character-selection',
+    label: 'Character Selection',
+    infoText: null,
+    hasFeedingControl: false,
+    characterSelectionLocked: false,
+  };
   let currentFood = null;
+  let feedingProgress = { index: 0, total: 0 };
 
   const applyStatusDisplayMode = (mode) => {
     if (!statusDisplayModes.has(mode)) return;
@@ -115,7 +126,6 @@
 
         const infoTitle = document.createElement('h2');
         infoTitle.id = 'info-card-title';
-        infoTitle.textContent = 'FISH GAME';
         infoCard.append(infoTitle);
 
         const infoFood = document.createElement('p');
@@ -127,7 +137,7 @@
       }
     });
     applyStatusDisplayMode(currentStatusDisplayMode);
-    renderFeedingFood(currentFood);
+    renderModeDisplay();
   };
 
   if (typeof window.io !== 'function') {
@@ -149,6 +159,8 @@
         authenticated = false;
         dashboardPassword = '';
         loginForm.hidden = false;
+        gameModeControl.hidden = true;
+        gameModeSelect.disabled = true;
         feedingTimeButton.hidden = true;
         newGameButton.disabled = true;
         feedingTimeButton.disabled = true;
@@ -165,12 +177,12 @@
       dashboardPassword = password;
       passwordInput.value = '';
       loginForm.hidden = true;
-      feedingTimeButton.hidden = false;
+      gameModeControl.hidden = false;
       gameIdInfo.hidden = false;
       statusDisplayControl.hidden = false;
       statusDisplayMode.disabled = false;
       newGameButton.disabled = false;
-      feedingTimeButton.disabled = false;
+      renderModeDisplay();
       socket.emit('dashboard:subscribe');
     });
   };
@@ -186,6 +198,73 @@
     authenticate(passwordInput.value);
   });
 
+  const renderModeOptions = () => {
+    const selectedMode = activeMode.id;
+    gameModeSelect.replaceChildren();
+    modeOptions.forEach(({ id, label }) => {
+      const option = document.createElement('option');
+      option.value = id;
+      option.textContent = label;
+      option.disabled = id === 'character-selection' && activeMode.characterSelectionLocked;
+      gameModeSelect.append(option);
+    });
+    gameModeSelect.value = selectedMode;
+  };
+
+  const renderModeDisplay = () => {
+    const infoTitle = document.querySelector('#info-card-title');
+    const infoFood = document.querySelector('#feeding-food');
+    if (infoTitle) {
+      infoTitle.textContent = activeMode.id === 'character-selection'
+        ? 'FISH GAME'
+        : activeMode.label.toUpperCase();
+      infoTitle.hidden = activeMode.id === 'feeding-1' && Boolean(currentFood);
+    }
+    if (infoFood) {
+      infoFood.textContent = activeMode.id === 'feeding-1'
+        ? currentFood?.name || 'No food items available.'
+        : activeMode.infoText || '';
+      infoFood.hidden = activeMode.id === 'character-selection';
+    }
+
+    feedingStatus.textContent = activeMode.id === 'feeding-1' && currentFood
+      ? `${feedingProgress.index}/${feedingProgress.total}`
+      : '';
+    feedingTimeButton.hidden = !activeMode.hasFeedingControl || !authenticated;
+    feedingTimeButton.disabled = !authenticated
+      || !activeMode.hasFeedingControl
+      || feedingProgress.total === 0
+      || feedingProgress.index >= feedingProgress.total;
+    gameModeSelect.value = activeMode.id;
+    gameModeSelect.disabled = !authenticated;
+    renderModeOptions();
+  };
+
+  gameModeSelect.addEventListener('change', () => {
+    if (!authenticated || !gameModeSelect.value) return;
+
+    const requestedModeId = gameModeSelect.value;
+    gameModeSelect.disabled = true;
+    socket.timeout(10000).emit(
+      'dashboard:mode:set',
+      { modeId: requestedModeId },
+      (timeoutError, response) => {
+        if (timeoutError || !response?.ok) {
+          gameModeSelect.value = activeMode.id;
+          feedingStatus.textContent = response?.error === 'character_selection_locked'
+            ? 'Character Selection cannot be selected again during this game.'
+            : 'Unable to change game mode.';
+          gameModeSelect.disabled = !authenticated;
+          return;
+        }
+
+        feedingStatus.textContent = '';
+        renderModeState(response.mode);
+        renderFeedingFood(response.food, response.progress);
+      },
+    );
+  });
+
   // Ask the server to serve the next food in worksheet order.
   feedingTimeButton.addEventListener('click', () => {
     if (!authenticated) return;
@@ -193,27 +272,38 @@
     feedingTimeButton.disabled = true;
     feedingStatus.textContent = 'Choosing food...';
     socket.timeout(10000).emit('dashboard:feeding-time', (timeoutError, response) => {
-      feedingTimeButton.disabled = !authenticated;
       if (timeoutError || !response?.ok) {
-        feedingStatus.textContent = response?.error === 'no_food_available'
-          ? 'No more food items are available.'
-          : response?.error === 'state_save_failed'
-            ? 'Could not save the feeding selection.'
-            : 'Unable to start feeding time.';
+        renderModeDisplay();
+        if (response?.error === 'no_food_available') return;
+        feedingStatus.textContent = response?.error === 'state_save_failed'
+          ? 'Could not save the feeding selection.'
+          : 'Unable to start feeding time.';
         return;
       }
 
-      feedingStatus.textContent = `Feeding time! Size ${response.food.size}.`;
-      renderFeedingFood(response.food);
+      renderFeedingFood(response.food, response.progress);
     });
   });
 
-  const renderFeedingFood = (food) => {
+  const renderFeedingFood = (food, progress) => {
     currentFood = food ? { ...food } : null;
-    const infoFood = document.querySelector('#feeding-food');
-    const infoTitle = document.querySelector('#info-card-title');
-    if (infoFood) infoFood.textContent = currentFood?.name || '';
-    if (infoTitle) infoTitle.hidden = Boolean(currentFood);
+    if (progress
+      && Number.isInteger(progress.index)
+      && Number.isInteger(progress.total)
+      && progress.index >= 0
+      && progress.total >= 0
+      && progress.index <= progress.total) {
+      feedingProgress = { ...progress };
+    } else if (!food) {
+      feedingProgress = { index: 0, total: 0 };
+    }
+    renderModeDisplay();
+  };
+
+  function renderModeState(mode) {
+    if (!mode || typeof mode.id !== 'string') return;
+    activeMode = { ...mode };
+    renderModeDisplay();
   };
 
   statusDisplayMode.addEventListener('change', () => {
@@ -279,7 +369,17 @@
 
   // Update every card when the server sends an initial snapshot or a join/reset update.
   socket.on('dashboard:state', renderGames);
-  socket.on('dashboard:feeding-food', (payload) => renderFeedingFood(payload?.food));
+  socket.on('dashboard:mode-options', (options) => {
+    if (!Array.isArray(options)) return;
+    modeOptions = options.filter((option) => (
+      typeof option?.id === 'string' && typeof option.label === 'string'
+    ));
+    renderModeOptions();
+  });
+  socket.on('dashboard:mode-state', renderModeState);
+  socket.on('dashboard:feeding-food', (payload) => (
+    renderFeedingFood(payload?.food, payload?.progress)
+  ));
   socket.on('dashboard:status-style', (payload) => {
     if (!statusDisplayModes.has(payload?.mode)) return;
     statusDisplayMode.dataset.savedMode = payload.mode;
@@ -293,6 +393,8 @@
     newGameButton.disabled = true;
     feedingTimeButton.disabled = true;
     feedingTimeButton.hidden = true;
+    gameModeControl.hidden = true;
+    gameModeSelect.disabled = true;
     renderFeedingFood(null);
     feedingStatus.textContent = '';
     gameIdInfo.hidden = true;

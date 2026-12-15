@@ -269,6 +269,65 @@ test('chooses food in database order and persists progress without repeats', () 
   assert.equal(restored.getCurrentFood(), null);
 });
 
+test('validates modes, locks character selection, and restarts Feeding 1 after leaving', () => {
+  const gameState = new GameState();
+  const foods = Array.from({ length: 3 }, (_, index) => ({
+    name: `Food ${index + 1}`,
+    size: 1,
+    speedModifier: 0,
+    strengthModifier: 0,
+    mutationModifier: 0,
+    flavorText: `Flavor ${index + 1}`,
+  }));
+  gameState.startNewGame(codes, foods);
+
+  assert.deepEqual(gameState.getModeOptions().map(({ id }) => id), [
+    'character-selection',
+    'feeding-1',
+    'feeding-2',
+    'combat-1',
+  ]);
+  assert.equal(gameState.getModeState().id, 'character-selection');
+  assert.deepEqual(gameState.setMode('unknown'), { ok: false, error: 'invalid_mode' });
+
+  const firstFeeding = gameState.setMode('feeding-1');
+  assert.equal(firstFeeding.ok, true);
+  assert.equal(firstFeeding.changed, true);
+  assert.equal(gameState.getModeState().characterSelectionLocked, true);
+  assert.deepEqual(gameState.chooseFoodForFeeding(), foods[0]);
+  assert.deepEqual(gameState.getFeedingProgress(), { index: 1, total: foods.length });
+  assert.equal(gameState.setMode('feeding-1').changed, false);
+  assert.equal(gameState.getPersistentState().nextFoodIndex, 1);
+
+  gameState.setMode('feeding-2');
+  assert.equal(gameState.getCurrentFood(), null);
+  assert.equal(gameState.getPersistentState().nextFoodIndex, 0);
+  assert.deepEqual(gameState.setMode('character-selection'), {
+    ok: false,
+    error: 'character_selection_locked',
+  });
+
+  gameState.setMode('feeding-1');
+  assert.equal(gameState.getPersistentState().nextFoodIndex, 0);
+  assert.deepEqual(gameState.getFeedingProgress(), { index: 0, total: foods.length });
+  assert.deepEqual(gameState.chooseFoodForFeeding(), foods[0]);
+});
+
+test('persists active mode and selection lock and resets both for a new game', () => {
+  const gameState = new GameState();
+  gameState.startNewGame(codes);
+  gameState.setMode('combat-1');
+
+  const restored = new GameState();
+  restored.restorePersistentState(gameState.getPersistentState());
+  assert.equal(restored.getModeState().id, 'combat-1');
+  assert.equal(restored.getModeState().characterSelectionLocked, true);
+
+  restored.startNewGame(codes);
+  assert.equal(restored.getModeState().id, 'character-selection');
+  assert.equal(restored.getModeState().characterSelectionLocked, false);
+});
+
 test('migrates a previous random-selection save to its first unserved food row', () => {
   const gameState = new GameState();
   const foods = Array.from({ length: 4 }, (_, index) => ({
@@ -289,6 +348,8 @@ test('migrates a previous random-selection save to its first unserved food row',
     feedingClickCount: 2,
   });
 
+  assert.equal(gameState.getModeState().id, 'feeding-1');
+  assert.equal(gameState.getModeState().characterSelectionLocked, true);
   assert.equal(gameState.getPersistentState().nextFoodIndex, 1);
   assert.deepEqual(gameState.chooseFoodForFeeding(), foods[1]);
   assert.deepEqual(gameState.chooseFoodForFeeding(), foods[3]);

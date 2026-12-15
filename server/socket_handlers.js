@@ -58,7 +58,10 @@ function registerSocketHandlers(
       });
       socket.emit('dashboard:feeding-food', {
         food: gameState.getCurrentFood(),
+        progress: gameState.getFeedingProgress(),
       });
+      socket.emit('dashboard:mode-options', gameState.getModeOptions());
+      socket.emit('dashboard:mode-state', gameState.getModeState());
       if (typeof acknowledge === 'function') acknowledge({ ok: true });
     });
 
@@ -151,7 +154,69 @@ function registerSocketHandlers(
       await pendingUpdate;
     });
 
-    // Choose the next unserved food in sheet order and send it to joined players.
+    // Validate, persist, and broadcast an authenticated dashboard mode transition.
+    socket.on('dashboard:mode:set', async (payload, acknowledge) => {
+      if (typeof acknowledge !== 'function') return;
+      if (!socket.data.dashboardAuthenticated) {
+        acknowledge({ ok: false, error: 'unauthorized' });
+        return;
+      }
+      if (gameResetInProgress) {
+        acknowledge({ ok: false, error: 'reset_in_progress' });
+        return;
+      }
+      if (typeof saveGameState !== 'function') {
+        acknowledge({ ok: false, error: 'state_save_unavailable' });
+        return;
+      }
+
+      const changeMode = async () => {
+        if (gameResetInProgress) {
+          acknowledge({ ok: false, error: 'reset_in_progress' });
+          return;
+        }
+
+        const previousModeState = gameState.getModeTransitionState();
+        const result = gameState.setMode(payload?.modeId);
+        if (!result.ok) {
+          acknowledge(result);
+          return;
+        }
+        if (!result.changed) {
+          acknowledge({ ...result, food: gameState.getCurrentFood() });
+          return;
+        }
+
+        const food = result.mode.id === 'feeding-1'
+          ? gameState.chooseFoodForFeeding()
+          : null;
+        const progress = gameState.getFeedingProgress();
+        try {
+          await saveGameState(gameState.getPersistentState());
+        } catch (error) {
+          gameState.restoreModeTransitionState(previousModeState);
+          console.error(`[Game ${gameState.gameID}] Unable to persist mode transition.`, error);
+          acknowledge({ ok: false, error: 'state_save_failed' });
+          return;
+        }
+
+        const mode = gameState.getModeState();
+        io.to('dashboard:admins').emit('dashboard:mode-state', mode);
+        io.to('dashboard:admins').emit('dashboard:feeding-food', { food, progress });
+        for (const player of gameState.getDashboardState().players) {
+          if (player.status === 'joined') {
+            io.to(`player:${player.playerId}`).emit('game:mode:changed', { mode, food });
+          }
+        }
+        acknowledge({ ok: true, changed: true, mode, food, progress });
+      };
+
+      const pendingUpdate = gameStateWrites.then(changeMode, changeMode);
+      gameStateWrites = pendingUpdate.catch(() => {});
+      await pendingUpdate;
+    });
+
+    // Choose the next unserved Feeding 1 item and send it to joined players.
     socket.on('dashboard:feeding-time', async (acknowledge) => {
       if (typeof acknowledge !== 'function') acknowledge = () => {};
       if (!socket.data.dashboardAuthenticated) {
@@ -166,10 +231,18 @@ function registerSocketHandlers(
         acknowledge({ ok: false, error: 'state_save_unavailable' });
         return;
       }
+      if (gameState.getModeState().id !== 'feeding-1') {
+        acknowledge({ ok: false, error: 'mode_not_active' });
+        return;
+      }
 
       const startFeeding = async () => {
         if (gameResetInProgress) {
           acknowledge({ ok: false, error: 'reset_in_progress' });
+          return;
+        }
+        if (gameState.getModeState().id !== 'feeding-1') {
+          acknowledge({ ok: false, error: 'mode_not_active' });
           return;
         }
         const previousFeedingState = gameState.getFeedingState();
@@ -178,6 +251,7 @@ function registerSocketHandlers(
           acknowledge({ ok: false, error: 'no_food_available' });
           return;
         }
+        const progress = gameState.getFeedingProgress();
 
         try {
           await saveGameState(gameState.getPersistentState());
@@ -188,16 +262,17 @@ function registerSocketHandlers(
           return;
         }
 
-        io.to('dashboard:admins').emit('dashboard:feeding-food', { food });
+        io.to('dashboard:admins').emit('dashboard:feeding-food', { food, progress });
         for (const player of gameState.getDashboardState().players) {
           if (player.status === 'joined') {
-            io.to(`player:${player.playerId}`).emit('feeding:started', { food, size: food.size });
+            io.to(`player:${player.playerId}`).emit('feeding:food', { food });
           }
         }
         acknowledge({
           ok: true,
           food,
           size: food.size,
+          progress,
         });
       };
 
@@ -259,7 +334,11 @@ function registerSocketHandlers(
           await io.in(room).socketsLeave(room);
         }
 
-        io.to('dashboard:admins').emit('dashboard:feeding-food', { food: null });
+        io.to('dashboard:admins').emit('dashboard:feeding-food', {
+          food: null,
+          progress: gameState.getFeedingProgress(),
+        });
+        io.to('dashboard:admins').emit('dashboard:mode-state', gameState.getModeState());
         io.to('dashboard:admins').emit('dashboard:state', state);
         console.info(`[Google Sheets] Sync successful for game ${state.gameID}: loaded ${state.players.length} player IDs and ${refreshedGameData.foodDatabase.length} food items.`);
         console.info(`[Game ${state.gameID}] New game started with ${state.players.length} player IDs.`);
@@ -348,6 +427,9 @@ function registerSocketHandlers(
         } else {
           console.info(`[Game ${gameState.gameID}] Player ID ${claim.playerId} reconnected on socket ${socket.id}.`);
         }
+        const mode = typeof gameState.getModeState === 'function'
+          ? { mode: gameState.getModeState() }
+          : {};
         acknowledge({
           ok: true,
           gameID: gameState.gameID,
@@ -355,6 +437,7 @@ function registerSocketHandlers(
           playerToken: claim.playerToken,
           variables: gameState.getPlayerVariables(claim.playerId),
           currentFood: gameState.getCurrentFood(),
+          ...mode,
         });
         io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());
       } catch (error) {

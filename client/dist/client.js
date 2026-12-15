@@ -202,6 +202,7 @@
   const playerIdInput = () => document.querySelector('#game-join-form [name="playerId"]');
   const gameIdStorageKey = 'fishfishfish.gameID';
   let connectionCount = 0;
+  let activeModeId = 'character-selection';
   let joinedPlayerId = sessionStorage.getItem('fishfishfish.playerId')
     || sessionStorage.getItem('fishfishfish.gameCode');
   let playerToken = sessionStorage.getItem('fishfishfish.playerToken');
@@ -324,7 +325,13 @@
       sessionStorage.setItem('fishfishfish.playerToken', playerToken);
       restorePlayerVariables(response.variables);
       window.SugarCube.State.variables.currentFood = response.currentFood ?? null;
+      activeModeId = response.mode?.id || 'character-selection';
       setJoinStatus(`Joined as player ${response.playerId}.`);
+      if (response.mode?.passage) {
+        window.SugarCube.Engine.play(response.mode.passage);
+        return;
+      }
+
       const savedName = window.SugarCube.State.variables.name;
       const hasSavedName = typeof savedName === 'string'
         && savedName.trim() !== ''
@@ -360,8 +367,18 @@
     window.jQuery(document).on(':passageend', syncPlayerVariables);
   }
 
-  socket.on('feeding:started', (payload) => {
-    if (!payload?.food || !window.SugarCube?.State?.variables) return;
+  socket.on('game:mode:changed', (payload) => {
+    if (!payload?.mode || !window.SugarCube?.State?.variables) return;
+
+    activeModeId = payload.mode.id;
+    window.SugarCube.State.variables.currentFood = payload.food ?? null;
+    if (typeof payload.mode.passage === 'string') {
+      window.SugarCube.Engine.play(payload.mode.passage);
+    }
+  });
+
+  socket.on('feeding:food', (payload) => {
+    if (activeModeId !== 'feeding-1' || !payload?.food || !window.SugarCube?.State?.variables) return;
 
     window.SugarCube.State.variables.currentFood = payload.food;
     window.SugarCube.Engine.play('02-Food-001');
@@ -423,6 +440,7 @@
     socket.emit('game:reset:ack');
     playerVariablesSync.cancel();
     restartForGame(payload.gameID, 'server game:reset event');
+    activeModeId = 'character-selection';
   });
 
   // Delegate submit handling so the form continues to work after SugarCube redraws passages.

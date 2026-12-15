@@ -235,23 +235,32 @@ test('authenticated feeding time sends each food in database order without repea
   onConnection(dashboard);
   let response;
   await dashboard.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
-  for (let index = 0; index < foods.length; index += 1) {
+  await dashboard.handlers.get('dashboard:mode:set')({ modeId: 'feeding-1' }, (result) => {
+    response = result;
+  });
+  assert.equal(response.ok, true);
+  assert.deepEqual(response.food, foods[0]);
+  assert.deepEqual(response.progress, { index: 1, total: foods.length });
+  assert.equal(savedStates.at(-1).modeId, 'feeding-1');
+  assert.equal(savedStates.at(-1).nextFoodIndex, 1);
+
+  for (let index = 1; index < foods.length; index += 1) {
     await dashboard.handlers.get('dashboard:feeding-time')((result) => {
       response = result;
     });
     assert.equal(response.ok, true);
     assert.deepEqual(response.food, foods[index]);
     assert.equal(response.size, foods[index].size);
+    assert.deepEqual(response.progress, { index: index + 1, total: foods.length });
     assert.deepEqual(savedStates.at(-1).currentFood, foods[index]);
     assert.equal(savedStates.at(-1).nextFoodIndex, index + 1);
   }
   assert.ok(broadcasts.some(({ room, event, payload }) => (
-    room === 'player:FISH1' && event === 'feeding:started'
+    room === 'player:FISH1' && event === 'feeding:food'
       && payload.food.name === foods[9].name
-      && payload.size === foods[9].size
   )));
   assert.equal(broadcasts.some(({ room, event }) => (
-    room === 'player:FISH2' && event === 'feeding:started'
+    room === 'player:FISH2' && event === 'feeding:food'
   )), false);
 
   await dashboard.handlers.get('dashboard:feeding-time')((result) => {
@@ -259,11 +268,136 @@ test('authenticated feeding time sends each food in database order without repea
   });
   assert.deepEqual(response, { ok: false, error: 'no_food_available' });
   assert.equal(savedStates.at(-1).nextFoodIndex, foods.length);
+  assert.equal(gameState.getCurrentFood().name, foods.at(-1).name);
 });
 
-test('feeding time requires dashboard authentication and available food', async () => {
+test('mode changes are validated, persisted, broadcast, and lock character selection', async () => {
   let onConnection;
-  const io = { on: (_event, handler) => { onConnection = handler; } };
+  const broadcasts = [];
+  const io = {
+    on: (_event, handler) => { onConnection = handler; },
+    to: (room) => ({
+      emit: (event, payload) => broadcasts.push({ room, event, payload }),
+    }),
+  };
+  const GameState = require('./classes/game_state');
+  const gameState = new GameState();
+  const foods = [{
+    name: 'Kelp',
+    size: 1,
+    speedModifier: 0,
+    strengthModifier: 1,
+    mutationModifier: 0,
+    flavorText: 'A crisp bite.',
+  }];
+  gameState.startNewGame(['FISH1', 'FISH2'], foods);
+  const savedStates = [];
+  const playerSocket = new TestSocket();
+  const dashboard = new TestSocket();
+  registerHandlers(io, gameState, undefined, async (state) => {
+    savedStates.push(state);
+  });
+  onConnection(playerSocket);
+  onConnection(dashboard);
+  await playerSocket.handlers.get('game:join')({ playerId: 'FISH1' }, () => {});
+  await dashboard.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
+
+  let response;
+  await dashboard.handlers.get('dashboard:mode:set')({ modeId: 'unknown' }, (result) => {
+    response = result;
+  });
+  assert.deepEqual(response, { ok: false, error: 'invalid_mode' });
+
+  await dashboard.handlers.get('dashboard:mode:set')({ modeId: 'feeding-1' }, (result) => {
+    response = result;
+  });
+  assert.equal(response.ok, true);
+  assert.equal(response.changed, true);
+  assert.deepEqual(response.food, foods[0]);
+  assert.equal(savedStates.at(-1).modeId, 'feeding-1');
+  assert.equal(savedStates.at(-1).characterSelectionLocked, true);
+  assert.ok(broadcasts.some(({ room, event, payload }) => (
+    room === 'player:FISH1'
+      && event === 'game:mode:changed'
+      && payload.mode.id === 'feeding-1'
+      && payload.food.name === foods[0].name
+  )));
+  await dashboard.handlers.get('dashboard:mode:set')({ modeId: 'feeding-1' }, (result) => {
+    response = result;
+  });
+  assert.equal(response.changed, false);
+  assert.deepEqual(response.food, foods[0]);
+  assert.equal(gameState.getPersistentState().nextFoodIndex, 1);
+
+  const reconnectingPlayer = new TestSocket();
+  onConnection(reconnectingPlayer);
+  await reconnectingPlayer.handlers.get('game:join')({ playerId: 'FISH2' }, (result) => {
+    response = result;
+  });
+  assert.equal(response.mode.id, 'feeding-1');
+  assert.equal(response.mode.passage, '02-Food-001');
+  assert.deepEqual(response.currentFood, foods[0]);
+
+  await dashboard.handlers.get('dashboard:mode:set')({ modeId: 'feeding-2' }, (result) => {
+    response = result;
+  });
+  assert.equal(response.ok, true);
+  assert.equal(response.food, null);
+  assert.equal(gameState.getCurrentFood(), null);
+  assert.equal(gameState.getPersistentState().nextFoodIndex, 0);
+
+  await dashboard.handlers.get('dashboard:mode:set')({ modeId: 'character-selection' }, (result) => {
+    response = result;
+  });
+  assert.deepEqual(response, { ok: false, error: 'character_selection_locked' });
+
+  await dashboard.handlers.get('dashboard:mode:set')({ modeId: 'feeding-1' }, (result) => {
+    response = result;
+  });
+  assert.equal(response.ok, true);
+  assert.deepEqual(response.food, foods[0]);
+  assert.equal(gameState.getPersistentState().nextFoodIndex, 1);
+});
+
+test('restores the previous mode and feeding list when saving a mode change fails', async () => {
+  let onConnection;
+  const io = {
+    on: (_event, handler) => { onConnection = handler; },
+    to: () => ({ emit: () => {} }),
+  };
+  const GameState = require('./classes/game_state');
+  const gameState = new GameState();
+  gameState.startNewGame(['FISH1'], [{
+    name: 'Kelp',
+    size: 1,
+    speedModifier: 0,
+    strengthModifier: 0,
+    mutationModifier: 0,
+    flavorText: 'A crisp bite.',
+  }]);
+  const previousState = gameState.getPersistentState();
+  const dashboard = new TestSocket();
+  registerHandlers(io, gameState, undefined, async () => {
+    throw new Error('disk unavailable');
+  });
+  onConnection(dashboard);
+  await dashboard.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
+
+  let response;
+  await dashboard.handlers.get('dashboard:mode:set')({ modeId: 'feeding-1' }, (result) => {
+    response = result;
+  });
+
+  assert.deepEqual(response, { ok: false, error: 'state_save_failed' });
+  assert.deepEqual(gameState.getPersistentState(), previousState);
+});
+
+test('feeding time requires dashboard authentication and the active Feeding 1 mode', async () => {
+  let onConnection;
+  const io = {
+    on: (_event, handler) => { onConnection = handler; },
+    to: () => ({ emit: () => {} }),
+  };
   const GameState = require('./classes/game_state');
   const gameState = new GameState();
   gameState.startNewGame(['FISH1'], []);
@@ -278,6 +412,16 @@ test('feeding time requires dashboard authentication and available food', async 
   assert.deepEqual(response, { ok: false, error: 'unauthorized' });
 
   await dashboard.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
+  await dashboard.handlers.get('dashboard:feeding-time')((result) => {
+    response = result;
+  });
+  assert.deepEqual(response, { ok: false, error: 'mode_not_active' });
+
+  await dashboard.handlers.get('dashboard:mode:set')({ modeId: 'feeding-1' }, (result) => {
+    response = result;
+  });
+  assert.equal(response.ok, true);
+  assert.equal(response.food, null);
   await dashboard.handlers.get('dashboard:feeding-time')((result) => {
     response = result;
   });
@@ -413,6 +557,16 @@ test('sends a dashboard snapshot to dashboard subscribers', async () => {
     gameID: 'ABC123',
     getDashboardState: () => state,
     getCurrentFood: () => null,
+    getFeedingProgress: () => ({ index: 0, total: 0 }),
+    getModeOptions: () => [{ id: 'character-selection', label: 'Character Selection' }],
+    getModeState: () => ({
+      id: 'character-selection',
+      label: 'Character Selection',
+      passage: null,
+      infoText: null,
+      hasFeedingControl: false,
+      characterSelectionLocked: false,
+    }),
     findPlayerId: () => null,
     claimPlayerId: () => ({ ok: false, error: 'invalid_player_id' }),
   };
@@ -423,10 +577,15 @@ test('sends a dashboard snapshot to dashboard subscribers', async () => {
   await socket.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
   socket.handlers.get('dashboard:subscribe')();
 
-  assert.deepEqual(socket.emitted.slice(-3), [
+  assert.deepEqual(socket.emitted.slice(-5), [
     { event: 'dashboard:state', payload: state },
     { event: 'dashboard:status-style', payload: { mode: 'full' } },
-    { event: 'dashboard:feeding-food', payload: { food: null } },
+    {
+      event: 'dashboard:feeding-food',
+      payload: { food: null, progress: { index: 0, total: 0 } },
+    },
+    { event: 'dashboard:mode-options', payload: gameState.getModeOptions() },
+    { event: 'dashboard:mode-state', payload: gameState.getModeState() },
   ]);
 });
 
@@ -445,6 +604,16 @@ test('loads and persists the authenticated dashboard status display preference',
     gameID: 'ABC123',
     getDashboardState: () => ({ gameID: 'ABC123', players: [] }),
     getCurrentFood: () => null,
+    getFeedingProgress: () => ({ index: 0, total: 0 }),
+    getModeOptions: () => [{ id: 'character-selection', label: 'Character Selection' }],
+    getModeState: () => ({
+      id: 'character-selection',
+      label: 'Character Selection',
+      passage: null,
+      infoText: null,
+      hasFeedingControl: false,
+      characterSelectionLocked: false,
+    }),
     findPlayerId: () => null,
     claimPlayerId: () => ({ ok: false, error: 'invalid_player_id' }),
   };

@@ -120,6 +120,18 @@ body {
   border-color: #81583f;
 }
 
+#game-mode-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #dedede;
+  font-size: 0.9rem;
+}
+
+#game-mode-control[hidden] {
+  display: none;
+}
+
 #feeding-food {
   min-height: 1.5em;
   margin: 0;
@@ -182,7 +194,7 @@ body {
 .info-card h2 {
   margin: 0;
   color: #dddddd;
-  font-size: clamp(4.25rem, 2vw, 1.75rem);
+  font-size: clamp(1.25rem, 2vw, 1.75rem);
   letter-spacing: 0.06em;
 }
 
