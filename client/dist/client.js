@@ -5,8 +5,8 @@
   // `size` is fish size; food records use the separate `foodSize` field.
   const defaults = Object.freeze({
     name: 'nobody',
-    strength: 5,
-    speed: 5,
+    strength: 3,
+    speed: 3,
     size: 1,
     mutation: 0,
     status: 'welcome',
