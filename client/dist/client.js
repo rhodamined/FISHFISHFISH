@@ -322,7 +322,7 @@
 
   const beginNewRun = () => {
     if (!socket.connected || !joinedPlayerId || !playerToken) {
-      showPlayerActionError('Connect to the game server before starting your fish.');
+      showPlayerActionError('The server did not respond. Please try again.');
       return;
     }
     socket.timeout(5000).emit('player:run:prepare', (timeoutError, response) => {
@@ -343,7 +343,7 @@
 
   const resolveFood = (action) => {
     if (!socket.connected || !joinedPlayerId || !playerToken) {
-      showPlayerActionError('Connect to the game server before choosing this food.');
+      showPlayerActionError('The server did not respond. Please try again.');
       return;
     }
     socket.timeout(5000).emit('player:food:resolve', {
@@ -355,7 +355,7 @@
           ? 'The server did not respond. Please try again.'
           : response?.error === 'run_name_required'
             ? "Enter your fish's name before choosing food."
-          : 'This food choice is no longer available. Wait for the next offer.');
+          : 'This food is no longer available. Wait for the next one.');
         return;
       }
 
@@ -396,11 +396,11 @@
             input.value = '';
             input.focus();
           }
-          setJoinStatus('That player ID is already in use. Please try a different ID.');
+          setJoinStatus('This code is taken. Please try a different one!');
           return;
         }
         setJoinStatus(response?.error === 'invalid_player_id'
-          ? 'That player ID is not valid.'
+          ? 'This code is not valid.'
           : 'Unable to join the game. Please try again.');
         return;
       }
