@@ -17,6 +17,14 @@ function registerSocketHandlers(
       ? gameState.hasPlayerStartedRun(playerId)
       : true
   );
+  const getPlayerModeFood = (playerId, modeId) => {
+    if (['feeding-2', 'combat-1'].includes(modeId)
+      && typeof gameState.getPlayerPendingFood === 'function') {
+      const pendingFood = gameState.getPlayerPendingFood(playerId);
+      return pendingFood?.modeId === 'feeding-2' ? pendingFood.food : null;
+    }
+    return gameState.getCurrentFood();
+  };
   const playerIsAlive = (playerId) => (
     typeof gameState.isPlayerAlive === 'function'
       ? gameState.isPlayerAlive(playerId)
@@ -26,8 +34,19 @@ function registerSocketHandlers(
     if (typeof gameState.getPlayerLifecycle !== 'function') return undefined;
     const lifecycle = gameState.getPlayerLifecycle(playerId);
     if (!lifecycle?.hasStartedRun) return '01-Fish-001';
-    if (!lifecycle.alive) return '01-Death-001';
+    if (!lifecycle.alive) {
+      if (mode.id === 'combat-1'
+        && gameState.getPlayerCombatState?.(playerId)
+        && typeof gameState.getPlayerCombatPassage === 'function') {
+        return gameState.getPlayerCombatPassage(playerId);
+      }
+      return '01-Death-001';
+    }
     if (lifecycle.needsName) return '01-Fish-001';
+    if (mode.id === 'combat-1'
+      && typeof gameState.getPlayerCombatPassage === 'function') {
+      return gameState.getPlayerCombatPassage(playerId);
+    }
     if (['feeding-1', 'feeding-2'].includes(mode.id)
       && !gameState.getPlayerPendingFood(playerId)) {
       const status = gameState.getPlayerVariables(playerId)?.status;
@@ -225,9 +244,14 @@ function registerSocketHandlers(
           gameState.resetPlayerFeedingTwoEncountered(playerId);
           currentFood = gameState.offerFeedingTwoFood(playerId);
           if (currentFood) gameState.setPlayerPendingFood(playerId, mode.id, currentFood);
+        } else if (mode.id === 'combat-1'
+          && !gameState.getPlayerCombatState?.(playerId)) {
+          gameState.resetPlayerFeedingTwoEncountered(playerId);
+          currentFood = gameState.offerFeedingTwoFood(playerId);
+          if (currentFood) gameState.setPlayerPendingFood(playerId, 'feeding-2', currentFood);
         }
         const passage = mode.id === 'combat-1'
-          ? '04-Combat-New-Life-001'
+          ? currentFood ? '03-Food-001' : '04-Combat-001'
           : mode.passage || '01-Fish-002';
 
         try {
@@ -248,6 +272,9 @@ function registerSocketHandlers(
           variables: gameState.getPlayerVariables(playerId),
           lifecycle: gameState.getPlayerLifecycle(playerId),
           currentFood,
+          ...(gameState.getPlayerCombatState?.(playerId)
+            ? { combat: gameState.getPlayerCombatState(playerId) }
+            : {}),
           mode,
           passage,
         });
@@ -296,6 +323,11 @@ function registerSocketHandlers(
           gameState.resetPlayerFeedingTwoEncountered(playerId);
           currentFood = gameState.offerFeedingTwoFood(playerId);
           if (currentFood) gameState.setPlayerPendingFood(playerId, mode.id, currentFood);
+        } else if (mode.id === 'combat-1'
+          && !gameState.getPlayerCombatState?.(playerId)) {
+          gameState.resetPlayerFeedingTwoEncountered(playerId);
+          currentFood = gameState.offerFeedingTwoFood(playerId);
+          if (currentFood) gameState.setPlayerPendingFood(playerId, 'feeding-2', currentFood);
         }
 
         try {
@@ -316,6 +348,9 @@ function registerSocketHandlers(
           variables: gameState.getPlayerVariables(playerId),
           lifecycle: gameState.getPlayerLifecycle(playerId),
           currentFood,
+          ...(gameState.getPlayerCombatState?.(playerId)
+            ? { combat: gameState.getPlayerCombatState(playerId) }
+            : {}),
           mode,
           passage: '01-Fish-001',
         });
@@ -384,6 +419,134 @@ function registerSocketHandlers(
       await pendingUpdate;
     });
 
+    // Persist role-specific combat choices and publish resolved results to both participants.
+    socket.on('player:combat:choose', async (payload, acknowledge) => {
+      if (typeof acknowledge !== 'function') return;
+      if (!joinedPlayerId || !joinedPlayerToken) {
+        acknowledge({ ok: false, error: 'not_joined' });
+        return;
+      }
+      if (gameResetInProgress) {
+        acknowledge({ ok: false, error: 'reset_in_progress' });
+        return;
+      }
+      if (gameState.getModeState().id !== 'combat-1'
+        || typeof gameState.chooseCombatAction !== 'function') {
+        acknowledge({ ok: false, error: 'combat_unavailable' });
+        return;
+      }
+
+      const choose = async () => {
+        if (gameResetInProgress) {
+          acknowledge({ ok: false, error: 'reset_in_progress' });
+          return;
+        }
+        const previousModeState = gameState.getModeTransitionState();
+        const encounter = gameState.cloneCombatEncounter();
+        const participantIds = encounter
+          ? [encounter.predatorId, encounter.preyId]
+          : [joinedPlayerId];
+        const previousPlayerStates = new Map(participantIds.map((playerId) => [
+          playerId,
+          gameState.getPlayerRunSnapshot(playerId),
+        ]));
+        const result = gameState.chooseCombatAction(
+          joinedPlayerId,
+          payload?.encounterId,
+          payload?.choice,
+        );
+        if (!result.ok) {
+          acknowledge(result);
+          return;
+        }
+
+        try {
+          await saveGameState(gameState.getPersistentState());
+        } catch (error) {
+          gameState.restoreModeTransitionState(previousModeState);
+          for (const [playerId, previousState] of previousPlayerStates) {
+            gameState.restorePlayerRunSnapshot(playerId, previousState);
+          }
+          console.error(`[Game ${gameState.gameID}] Unable to persist combat choice for ${joinedPlayerId}.`, error);
+          acknowledge({ ok: false, error: 'state_save_failed' });
+          return;
+        }
+
+        io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());
+        const participants = [encounter?.predatorId, encounter?.preyId].filter(Boolean);
+        if (result.resolved) {
+          for (const playerId of participants) {
+            const response = {
+              combat: gameState.getPlayerCombatState(playerId),
+              passage: gameState.getPlayerCombatPassage(playerId),
+              variables: gameState.getPlayerVariables(playerId),
+              lifecycle: gameState.getPlayerLifecycle(playerId),
+            };
+            io.to(`player:${playerId}`).emit('game:combat:resolved', response);
+            if (playerId === joinedPlayerId) {
+              acknowledge({ ok: true, resolved: true, ...response });
+            }
+          }
+        } else {
+          acknowledge({
+            ok: true,
+            resolved: false,
+            combat: gameState.getPlayerCombatState(joinedPlayerId),
+            passage: gameState.getPlayerCombatPassage(joinedPlayerId),
+            variables: gameState.getPlayerVariables(joinedPlayerId),
+            lifecycle: gameState.getPlayerLifecycle(joinedPlayerId),
+          });
+        }
+      };
+
+      const pendingUpdate = gameStateWrites.then(choose, choose);
+      gameStateWrites = pendingUpdate.catch(() => {});
+      await pendingUpdate;
+    });
+
+    // Persist the participant's acknowledgement of the combat stat-check passage.
+    socket.on('player:combat:continue', async (payload, acknowledge) => {
+      if (typeof acknowledge !== 'function') return;
+      if (!joinedPlayerId || !joinedPlayerToken) {
+        acknowledge({ ok: false, error: 'not_joined' });
+        return;
+      }
+      if (gameResetInProgress) {
+        acknowledge({ ok: false, error: 'reset_in_progress' });
+        return;
+      }
+      if (typeof gameState.continueCombatResult !== 'function') {
+        acknowledge({ ok: false, error: 'combat_unavailable' });
+        return;
+      }
+
+      const continueResult = async () => {
+        const previousModeState = gameState.getModeTransitionState();
+        const result = gameState.continueCombatResult(joinedPlayerId, payload?.encounterId);
+        if (!result.ok) {
+          acknowledge(result);
+          return;
+        }
+        try {
+          await saveGameState(gameState.getPersistentState());
+        } catch (error) {
+          gameState.restoreModeTransitionState(previousModeState);
+          console.error(`[Game ${gameState.gameID}] Unable to persist combat result view for ${joinedPlayerId}.`, error);
+          acknowledge({ ok: false, error: 'state_save_failed' });
+          return;
+        }
+        acknowledge({
+          ok: true,
+          passage: result.passage,
+          combat: gameState.getPlayerCombatState(joinedPlayerId),
+        });
+      };
+
+      const pendingUpdate = gameStateWrites.then(continueResult, continueResult);
+      gameStateWrites = pendingUpdate.catch(() => {});
+      await pendingUpdate;
+    });
+
     // Validate, persist, and broadcast an authenticated dashboard mode transition.
     socket.on('dashboard:mode:set', async (payload, acknowledge) => {
       if (typeof acknowledge !== 'function') return;
@@ -446,6 +609,24 @@ function registerSocketHandlers(
               feedingTwoOffers[player.playerId] = offer;
             }
           }
+        } else if (result.mode.id === 'combat-1') {
+          const activePlayerIds = players
+            .filter((player) => player.status === 'joined'
+              && playerHasStartedRun(player.playerId)
+              && playerIsAlive(player.playerId))
+            .map((player) => player.playerId);
+          const encounter = gameState.startCombatRound(activePlayerIds);
+          const combatants = new Set(
+            encounter ? [encounter.predatorId, encounter.preyId] : [],
+          );
+          for (const playerId of activePlayerIds) {
+            if (combatants.has(playerId)) continue;
+            const offer = gameState.offerFeedingTwoFood(playerId);
+            if (offer) {
+              gameState.setPlayerPendingFood(playerId, 'feeding-2', offer);
+              feedingTwoOffers[playerId] = offer;
+            }
+          }
         }
         const progress = gameState.getFeedingProgress();
         try {
@@ -470,9 +651,10 @@ function registerSocketHandlers(
           if (player.status === 'joined' && playerIsAlive(player.playerId)) {
             io.to(`player:${player.playerId}`).emit('game:mode:changed', {
               mode,
-              food: mode.id === 'feeding-2'
-                ? gameState.getPlayerFeedingTwoFood(player.playerId)
+              food: ['feeding-2', 'combat-1'].includes(mode.id)
+                ? getPlayerModeFood(player.playerId, mode.id)
                 : food,
+              combat: gameState.getPlayerCombatState?.(player.playerId) ?? null,
               playerPassage: getPlayerPassage(player.playerId, mode),
             });
           } else if (player.status === 'joined' && !playerHasStartedRun(player.playerId)) {
@@ -490,6 +672,7 @@ function registerSocketHandlers(
           food,
           progress,
           offers: feedingTwoOffers,
+          combatEncounter: gameState.cloneCombatEncounter?.() ?? null,
         });
       };
 
@@ -513,7 +696,7 @@ function registerSocketHandlers(
         acknowledge({ ok: false, error: 'state_save_unavailable' });
         return;
       }
-      if (!['feeding-1', 'feeding-2'].includes(gameState.getModeState().id)) {
+      if (!['feeding-1', 'feeding-2', 'combat-1'].includes(gameState.getModeState().id)) {
         acknowledge({ ok: false, error: 'mode_not_active' });
         return;
       }
@@ -524,12 +707,15 @@ function registerSocketHandlers(
           return;
         }
         const modeId = gameState.getModeState().id;
-        if (!['feeding-1', 'feeding-2'].includes(modeId)) {
+        if (!['feeding-1', 'feeding-2', 'combat-1'].includes(modeId)) {
           acknowledge({ ok: false, error: 'mode_not_active' });
           return;
         }
-        if (modeId === 'feeding-2') {
+        if (modeId === 'feeding-2' || modeId === 'combat-1') {
           const previousFeedingTwoState = gameState.getFeedingTwoState();
+          const previousModeState = modeId === 'combat-1'
+            ? gameState.getModeTransitionState()
+            : null;
           const previousPlayerStates = typeof gameState.getPlayerRunSnapshot === 'function'
             ? new Map(gameState.getDashboardState().players.map((player) => [
               player.playerId,
@@ -541,8 +727,16 @@ function registerSocketHandlers(
               && playerHasStartedRun(player.playerId)
               && playerIsAlive(player.playerId))
             .map((player) => player.playerId);
-          const result = gameState.advanceFeedingTwo(joinedPlayerIds);
-          if (!result.changed) {
+          let feedingPlayerIds = joinedPlayerIds;
+          if (modeId === 'combat-1') {
+            const encounter = gameState.startCombatRound(joinedPlayerIds);
+            const combatants = new Set(
+              encounter ? [encounter.predatorId, encounter.preyId] : [],
+            );
+            feedingPlayerIds = joinedPlayerIds.filter((playerId) => !combatants.has(playerId));
+          }
+          const result = gameState.advanceFeedingTwo(feedingPlayerIds);
+          if (!result.changed && modeId === 'feeding-2') {
             acknowledge({
               ok: true,
               changed: false,
@@ -558,7 +752,11 @@ function registerSocketHandlers(
           try {
             await saveGameState(gameState.getPersistentState());
           } catch (error) {
-            gameState.restoreFeedingTwoState(previousFeedingTwoState);
+            if (previousModeState) {
+              gameState.restoreModeTransitionState(previousModeState);
+            } else {
+              gameState.restoreFeedingTwoState(previousFeedingTwoState);
+            }
             if (previousPlayerStates) {
               for (const [playerId, previousState] of previousPlayerStates) {
                 gameState.restorePlayerRunSnapshot(playerId, previousState);
@@ -572,18 +770,33 @@ function registerSocketHandlers(
           const state = gameState.getDashboardState();
           io.to('dashboard:admins').emit('dashboard:state', state);
           io.to('dashboard:admins').emit('dashboard:mode-state', gameState.getModeState());
-          for (const [playerId, food] of Object.entries(result.offers)) {
-            io.to(`player:${playerId}`).emit('feeding:food', {
-              modeId: 'feeding-2',
-              food,
-              passage: gameState.getModeState().passage,
-            });
+          if (modeId === 'combat-1') {
+            for (const player of state.players) {
+              if (player.status !== 'joined') continue;
+              const playerId = player.playerId;
+              io.to(`player:${playerId}`).emit('game:combat:round', {
+                combat: gameState.getPlayerCombatState(playerId),
+                food: getPlayerModeFood(playerId, 'combat-1'),
+                playerPassage: getPlayerPassage(playerId, gameState.getModeState()),
+              });
+            }
+          } else {
+            for (const [playerId, food] of Object.entries(result.offers)) {
+              io.to(`player:${playerId}`).emit('feeding:food', {
+                modeId: 'feeding-2',
+                food,
+                passage: gameState.getModeState().passage,
+              });
+            }
           }
           acknowledge({
             ok: true,
-            changed: true,
+            changed: result.changed || modeId === 'combat-1',
             offers: result.offers,
             progress: result.progress,
+            ...(modeId === 'combat-1'
+              ? { combatEncounter: gameState.cloneCombatEncounter() }
+              : {}),
           });
           return;
         }
@@ -822,9 +1035,7 @@ function registerSocketHandlers(
           : undefined;
         const currentFood = lifecycle?.hasStartedRun && !lifecycle.alive
           ? null
-          : mode.mode?.id === 'feeding-2'
-            ? gameState.getPlayerFeedingTwoFood(claim.playerId)
-            : gameState.getCurrentFood();
+          : getPlayerModeFood(claim.playerId, mode.mode?.id);
         acknowledge({
           ok: true,
           gameID: gameState.gameID,
@@ -833,6 +1044,9 @@ function registerSocketHandlers(
           variables: gameState.getPlayerVariables(claim.playerId),
           currentFood,
           ...(lifecycle ? { lifecycle, playerPassage } : {}),
+          ...(gameState.getPlayerCombatState?.(claim.playerId)
+            ? { combat: gameState.getPlayerCombatState(claim.playerId) }
+            : {}),
           ...mode,
         });
         io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());

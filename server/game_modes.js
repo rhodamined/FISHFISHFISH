@@ -24,8 +24,8 @@ const GAME_MODES = Object.freeze([
     id: 'combat-1',
     label: 'Combat 1',
     passage: '04-Combat-001',
-    infoText: 'Combat 1 is coming soon.',
-    hasFeedingControl: false,
+    infoText: 'Combat pairings are selected at random.',
+    hasFeedingControl: true,
   }),
 ]);
 

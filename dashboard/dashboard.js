@@ -82,11 +82,13 @@
       const card = document.createElement('article');
       card.className = `game-card player-card is-${player.status}`;
 
-      if (activeMode.id === 'feeding-2') {
+      if (activeMode.id === 'feeding-2' || activeMode.id === 'combat-1') {
         card.classList.add('is-feeding-two');
         const offer = document.createElement('p');
         offer.className = 'player-food-offer';
-        offer.textContent = player.feedingTwoOffer?.name || '';
+        offer.textContent = player.combatRole
+          ? `COMBAT: ${player.combatRole.toUpperCase()}`
+          : player.feedingTwoOffer?.name || '';
         card.append(offer);
       } else if (player.cardState === 'welcome') {
         const welcome = document.createElement('div');
@@ -269,7 +271,7 @@
     const infoTitle = document.querySelector('#info-card-title');
     const infoFood = document.querySelector('#feeding-food');
     const aquarium = document.querySelector('#feeding-two-aquarium');
-    const isFeedingTwo = activeMode.id === 'feeding-2';
+    const isFeedingTwo = activeMode.id === 'feeding-2' || activeMode.id === 'combat-1';
     if (infoTitle) {
       infoTitle.textContent = activeMode.id === 'character-selection'
         ? 'FISH GAME'
@@ -354,7 +356,7 @@
         return;
       }
       feedingTwoExhausted = false;
-      if (activeMode.id === 'feeding-2') {
+      if (activeMode.id === 'feeding-2' || activeMode.id === 'combat-1') {
         renderModeDisplay();
         return;
       }

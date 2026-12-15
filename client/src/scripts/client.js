@@ -106,6 +106,16 @@
     }
   };
 
+  // Keep combat passage variables as a presentation-only copy of the server encounter.
+  const restoreCombatState = (combat) => {
+    const variables = window.SugarCube?.State?.variables;
+    if (!variables) return;
+    variables.combat = combat && typeof combat === 'object' ? { ...combat } : null;
+    variables.otherFishName = combat?.role === 'predator' ? combat.preyName : '';
+    variables.predator = combat?.predatorName || '';
+    variables.preyName = combat?.preyName || '';
+  };
+
   const showPlayerActionError = (message) => {
     const status = document.querySelector('[data-player-sync-status]');
     if (status) status.textContent = message;
@@ -135,6 +145,7 @@
 
       restorePlayerVariables(response.variables);
       restorePlayerLifecycle(response.lifecycle);
+      restoreCombatState(response.combat);
       window.SugarCube.State.variables.currentFood = response.currentFood ?? null;
       activeModeId = response.mode?.id || 'character-selection';
       window.SugarCube.Engine.play(response.passage);
@@ -156,6 +167,7 @@
 
       restorePlayerVariables(response.variables);
       restorePlayerLifecycle(response.lifecycle);
+      restoreCombatState(response.combat);
       window.SugarCube.State.variables.currentFood = response.currentFood ?? null;
       activeModeId = response.mode?.id || 'character-selection';
       window.SugarCube.Engine.play(response.passage);
@@ -183,6 +195,51 @@
       restorePlayerVariables(response.variables);
       restorePlayerLifecycle(response.lifecycle);
       window.SugarCube.State.variables.currentFood = response.food;
+      window.SugarCube.Engine.play(response.passage);
+    });
+  };
+
+  // Submit one combat choice and navigate only after the server persists its response.
+  const chooseCombatAction = (choice) => {
+    const combat = window.SugarCube?.State?.variables?.combat;
+    if (!socket.connected || !joinedPlayerId || !playerToken || !combat?.encounterId) {
+      showPlayerActionError('The combat encounter is no longer available. Please wait for the next round.');
+      return;
+    }
+    socket.timeout(5000).emit('player:combat:choose', {
+      encounterId: combat.encounterId,
+      choice,
+    }, (timeoutError, response) => {
+      if (timeoutError || !response?.ok) {
+        showPlayerActionError(timeoutError
+          ? 'The server did not respond. Please try again.'
+          : 'Your combat choice could not be recorded. Wait for the next round.');
+        return;
+      }
+      restorePlayerVariables(response.variables);
+      restorePlayerLifecycle(response.lifecycle);
+      restoreCombatState(response.combat);
+      window.SugarCube.Engine.play(response.passage);
+    });
+  };
+
+  // Record that the participant viewed the stat check before opening their outcome passage.
+  const continueCombat = () => {
+    const combat = window.SugarCube?.State?.variables?.combat;
+    if (!socket.connected || !joinedPlayerId || !playerToken || !combat?.encounterId) {
+      showPlayerActionError('The combat result is no longer available. Please wait for the next round.');
+      return;
+    }
+    socket.timeout(5000).emit('player:combat:continue', {
+      encounterId: combat.encounterId,
+    }, (timeoutError, response) => {
+      if (timeoutError || !response?.ok) {
+        showPlayerActionError(timeoutError
+          ? 'The server did not respond. Please try again.'
+          : 'Unable to continue. Please wait for the next round.');
+        return;
+      }
+      restoreCombatState(response.combat);
       window.SugarCube.Engine.play(response.passage);
     });
   };
@@ -243,6 +300,7 @@
       window.SugarCube.State.variables.currentFood = response.currentFood ?? null;
       activeModeId = response.mode?.id || 'character-selection';
       restorePlayerLifecycle(response.lifecycle);
+      restoreCombatState(response.combat);
       setJoinStatus(`Joined as player ${response.playerId}.`);
       const playerPassage = response.playerPassage || response.mode?.passage;
       if (playerPassage) {
@@ -290,6 +348,7 @@
 
     activeModeId = payload.mode.id;
     window.SugarCube.State.variables.currentFood = payload.food ?? null;
+    restoreCombatState(payload.combat);
     if (typeof payload.playerPassage === 'string') {
       window.SugarCube.Engine.play(payload.playerPassage);
     } else if (typeof payload.mode.passage === 'string') {
@@ -307,6 +366,25 @@
     const passage = payload.passage
       || (activeModeId === 'feeding-1' ? '02-Food-001' : '03-Food-001');
     window.SugarCube.Engine.play(passage);
+  });
+
+  socket.on('game:combat:round', (payload) => {
+    if (activeModeId !== 'combat-1' || !window.SugarCube?.State?.variables) return;
+    window.SugarCube.State.variables.currentFood = payload.food ?? null;
+    restoreCombatState(payload.combat);
+    if (typeof payload.playerPassage === 'string') {
+      window.SugarCube.Engine.play(payload.playerPassage);
+    }
+  });
+
+  socket.on('game:combat:resolved', (payload) => {
+    if (activeModeId !== 'combat-1' || !window.SugarCube?.State?.variables) return;
+    restorePlayerVariables(payload.variables);
+    restorePlayerLifecycle(payload.lifecycle);
+    restoreCombatState(payload.combat);
+    if (typeof payload.passage === 'string') {
+      window.SugarCube.Engine.play(payload.passage);
+    }
   });
 
   // Show the pending state while Socket.IO establishes or restores a connection.
@@ -393,5 +471,7 @@
     startRun,
     beginNewRun,
     resolveFood,
+    chooseCombatAction,
+    continueCombat,
   });
 })();

@@ -15,5 +15,5 @@ Size: $size
 You ate:\
 <<if $runHistory.length > 0>>\
   <<set _currentRun to $runHistory[$runHistory.length - 1]>>\
-  <<for _i = 0; _i < _currentRun.foodsEaten.length; _i++>><<print _currentRun.foodsEaten[_i]>><<if _i < _currentRun.foodsEaten.length - 1>>, <</if>><</for>>\
+  <<for _i = 0; _i < _currentRun.foodsEaten.length; _i++>><<print _currentRun.foodsEaten[_i].name>><<if _i < _currentRun.foodsEaten.length - 1>>, <</if>><</for>>\
 <</if>>

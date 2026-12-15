@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const registerSocketHandlers = require('./socket_handlers');
+const { defaults: playerVariableDefaults } = require('../shared/player-variables');
 
 const registerHandlers = (
   io,
@@ -178,6 +179,163 @@ test('resolves food on the server, routes death, and keeps dead players out of n
   registerHandlers(io, gameState, undefined, async (state) => {
     savedStates.push(state);
   });
+
+  {
+    let onConnection;
+    const broadcasts = [];
+    const io = {
+      on: (_event, handler) => { onConnection = handler; },
+      to: (room) => ({
+        emit: (event, payload) => broadcasts.push({ room, event, payload }),
+      }),
+    };
+    const GameState = require('./classes/game_state');
+    const gameState = new GameState();
+    const playerIds = ['FISH1', 'FISH2', 'FISH3', 'FISH4'];
+    const feedingTwoFoods = [1, 2].flatMap((foodSize) => (
+      playerIds.map((playerId) => ({
+        name: `${playerId} food ${foodSize}`,
+        foodSize,
+        speedModifier: 0,
+        strengthModifier: 0,
+        mutationModifier: 0,
+        flavorText: '',
+      }))
+    ));
+    gameState.startNewGame(playerIds, [], feedingTwoFoods);
+    const playerSockets = new Map();
+    const saveStates = [];
+    let failNextSave = false;
+    registerHandlers(io, gameState, undefined, async (state) => {
+      if (failNextSave) {
+        failNextSave = false;
+        throw new Error('disk unavailable');
+      }
+      saveStates.push(state);
+    });
+    for (const [index, playerId] of playerIds.entries()) {
+      const socket = new TestSocket();
+      playerSockets.set(playerId, socket);
+      onConnection(socket);
+      let response;
+      await socket.handlers.get('game:join')({ playerId }, (result) => {
+        response = result;
+      });
+      assert.equal(response.ok, true);
+      await socket.handlers.get('player:run:start')({ name: `Fish${index + 1}` }, (result) => {
+        response = result;
+      });
+      assert.equal(response.ok, true);
+    }
+
+    const dashboard = new TestSocket();
+    onConnection(dashboard);
+    await dashboard.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
+    let response;
+    const previousFeedingTwoState = gameState.getFeedingTwoState();
+    failNextSave = true;
+    await dashboard.handlers.get('dashboard:mode:set')({ modeId: 'combat-1' }, (result) => {
+      response = result;
+    });
+    assert.deepEqual(response, { ok: false, error: 'state_save_failed' });
+    assert.equal(gameState.getModeState().id, 'character-selection');
+    assert.equal(gameState.cloneCombatEncounter(), null);
+    assert.deepEqual(gameState.getFeedingTwoState(), previousFeedingTwoState);
+
+    await dashboard.handlers.get('dashboard:mode:set')({ modeId: 'combat-1' }, (result) => {
+      response = result;
+    });
+    assert.equal(response.ok, true);
+    assert.equal(response.mode.hasFeedingControl, true);
+    assert.ok(response.combatEncounter);
+    const firstEncounter = response.combatEncounter;
+    const firstRoles = gameState.getDashboardState().players
+      .filter((player) => player.combatRole);
+    const firstOffers = gameState.getDashboardState().players
+      .filter((player) => player.feedingTwoOffer);
+    assert.equal(firstRoles.length, 2);
+    assert.equal(firstOffers.length, 2);
+    assert.notEqual(firstEncounter.predatorId, firstEncounter.preyId);
+
+    const predatorSocket = playerSockets.get(firstEncounter.predatorId);
+    failNextSave = true;
+    await predatorSocket.handlers.get('player:combat:choose')({
+      encounterId: firstEncounter.id,
+      choice: 'gulp',
+    }, (result) => {
+      response = result;
+    });
+    assert.deepEqual(response, { ok: false, error: 'state_save_failed' });
+    assert.equal(gameState.getPlayerCombatState(firstEncounter.predatorId).ownChoice, null);
+
+    await predatorSocket.handlers.get('player:combat:choose')({
+      encounterId: firstEncounter.id,
+      choice: 'gulp',
+    }, (result) => {
+      response = result;
+    });
+    assert.equal(response.resolved, false);
+
+    await dashboard.handlers.get('dashboard:feeding-time')((result) => {
+      response = result;
+    });
+    assert.equal(response.ok, true);
+    assert.equal(response.changed, true);
+    assert.notEqual(response.combatEncounter.id, firstEncounter.id);
+    assert.equal(response.progress.clicksAtSize, 1);
+    assert.ok(broadcasts.some((event) => (
+      event.event === 'game:combat:round'
+      && event.room === `player:${firstEncounter.preyId}`
+    )));
+
+    let staleChoice;
+    await playerSockets.get(firstEncounter.preyId).handlers.get('player:combat:choose')({
+      encounterId: firstEncounter.id,
+      choice: 'fight',
+    }, (result) => {
+      staleChoice = result;
+    });
+    assert.deepEqual(staleChoice, { ok: false, error: 'combat_encounter_unavailable' });
+
+    const currentEncounter = response.combatEncounter;
+    await playerSockets.get(currentEncounter.predatorId).handlers.get('player:combat:choose')({
+      encounterId: currentEncounter.id,
+      choice: 'hear-it-out',
+    }, (result) => {
+      response = result;
+    });
+    assert.equal(response.resolved, false);
+    await playerSockets.get(currentEncounter.preyId).handlers.get('player:combat:choose')({
+      encounterId: currentEncounter.id,
+      choice: 'flee',
+    }, (result) => {
+      response = result;
+    });
+    assert.equal(response.resolved, true);
+    assert.equal(response.combat.outcome, 'escaped');
+    assert.ok(broadcasts.some((event) => (
+      event.event === 'game:combat:resolved'
+      && event.room === `player:${currentEncounter.predatorId}`
+    )));
+    assert.ok(broadcasts.some((event) => (
+      event.event === 'game:combat:resolved'
+      && event.room === `player:${currentEncounter.preyId}`
+    )));
+
+    const nonCombatantId = playerIds.find((playerId) => (
+      playerId !== currentEncounter.predatorId && playerId !== currentEncounter.preyId
+    ));
+    const pendingFood = gameState.getPlayerPendingFood(nonCombatantId).food;
+    await playerSockets.get(nonCombatantId).handlers.get('player:food:resolve')({
+      action: 'eat',
+      food: pendingFood,
+    }, (result) => {
+      response = result;
+    });
+    assert.equal(response.ok, true);
+    assert.equal(response.passage, '03-Ate-It');
+    assert.ok(saveStates.at(-1).combatEncounter);
+  }
   onConnection(player);
   onConnection(dashboard);
   let response;
@@ -209,7 +367,7 @@ test('resolves food on the server, routes death, and keeps dead players out of n
     dead: true,
     strength: 0,
     mutation: 2,
-    runs: [{ name: 'Fin', foodsEaten: ['Sharp Kelp'] }],
+    runs: [{ name: 'Fin', foodsEaten: [{ name: 'Sharp Kelp', sizeGain: 1 }] }],
   });
   assert.equal(savedStates.at(-1).players[0].lifeState.alive, false);
   assert.equal(gameState.getDashboardState().players[0].dead, true);
@@ -241,7 +399,7 @@ test('resolves food on the server, routes death, and keeps dead players out of n
   });
   assert.equal(response.playerPassage, '01-Death-001');
   assert.deepEqual(response.lifecycle.runs, [
-    { name: 'Fin', foodsEaten: ['Sharp Kelp'] },
+    { name: 'Fin', foodsEaten: [{ name: 'Sharp Kelp', sizeGain: 1 }] },
   ]);
   assert.equal(response.variables.strength, 0);
 
@@ -251,7 +409,7 @@ test('resolves food on the server, routes death, and keeps dead players out of n
   assert.equal(response.ok, true);
   assert.equal(response.passage, '01-Fish-001');
   assert.equal(response.lifecycle.needsName, true);
-  assert.equal(response.variables.strength, 5);
+  assert.equal(response.variables.strength, playerVariableDefaults.strength);
   assert.equal(gameState.getDashboardState().players[0].dead, undefined);
   assert.ok(broadcasts.some(({ room, event, payload }) => (
     room === 'dashboard:admins'
@@ -806,8 +964,8 @@ test('restores player variables when the JSON-state save fails', async () => {
   assert.deepEqual(response, { ok: false, error: 'state_save_failed' });
   assert.deepEqual(gameState.getPlayerVariables('FISH1'), {
     name: '',
-    strength: 5,
-    speed: 5,
+    strength: playerVariableDefaults.strength,
+    speed: playerVariableDefaults.speed,
     size: 1,
     mutation: 0,
     status: 'welcome',
@@ -1150,8 +1308,8 @@ test('authenticated new-game resets claims and notifies players', async () => {
   assert.deepEqual(savedStates.at(-1).feedingTwoFoodDatabase, refreshedFeedingTwoFood);
   assert.deepEqual(savedStates.at(-1).players[0].variables, {
     name: 'nobody',
-    strength: 5,
-    speed: 5,
+    strength: playerVariableDefaults.strength,
+    speed: playerVariableDefaults.speed,
     size: 1,
     mutation: 0,
     status: 'welcome',

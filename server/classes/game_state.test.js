@@ -7,6 +7,28 @@ const { defaults: playerVariableDefaults } = require('../../shared/player-variab
 
 const codes = Array.from({ length: 10 }, (_, index) => `FISH${index + 1}`);
 
+function createCombatGame() {
+  const gameState = new GameState();
+  gameState.startNewGame(['FISH1', 'FISH2']);
+  const claims = {};
+  for (const playerId of ['FISH1', 'FISH2']) {
+    claims[playerId] = gameState.claimPlayerId(playerId);
+    gameState.startPlayerRun(playerId, playerId === 'FISH1' ? 'Fin' : 'Gill');
+  }
+  gameState.setMode('combat-1');
+  const encounter = gameState.startCombatRound(['FISH1', 'FISH2']);
+  return { gameState, claims, encounter };
+}
+
+function setCombatStats(gameState, claims, playerId, { strength, speed }) {
+  const variables = gameState.getPlayerVariables(playerId);
+  gameState.setPlayerVariables(playerId, claims[playerId].playerToken, {
+    ...variables,
+    strength,
+    speed,
+  });
+}
+
 test('keeps SugarCube StoryInit player variables aligned with the shared contract', () => {
   const storyInit = fs.readFileSync(
     path.resolve(__dirname, '../../client/project/twee/00-Start.twee'),
@@ -40,8 +62,8 @@ test('migrates legacy food size fields and derives fish size from current run hi
       playerToken: 'fish-token',
       variables: {
         name: 'Fin',
-        strength: 5,
-        speed: 5,
+        strength: playerVariableDefaults.strength,
+        speed: playerVariableDefaults.speed,
         mutation: 0,
         status: 'Eating',
       },
@@ -114,8 +136,8 @@ test('tracks death, structured run history, and persistent mutation', () => {
   assert.equal(gameState.getPlayerVariables('FISH1').size, 1);
   assert.deepEqual(gameState.getPlayerVariables('FISH1'), {
     name: 'Ada',
-    strength: 5,
-    speed: 5,
+    strength: playerVariableDefaults.strength,
+    speed: playerVariableDefaults.speed,
     size: 1,
     mutation: 0,
     status: 'welcome',
@@ -142,7 +164,11 @@ test('tracks death, structured run history, and persistent mutation', () => {
   assert.equal(gameState.getPlayerVariables('FISH1').strength, 0);
   assert.equal(gameState.getPlayerVariables('FISH1').mutation, 2);
   assert.deepEqual(gameState.getPlayerLifecycle('FISH1').runs, [
-    { name: 'Ada', foodsEaten: ['Kelp', 'Clam', 'Puffer'] },
+    { name: 'Ada', foodsEaten: [
+      { name: 'Kelp', sizeGain: 1 },
+      { name: 'Clam', sizeGain: 1 },
+      { name: 'Puffer', sizeGain: 1 },
+    ] },
   ]);
   assert.equal(gameState.getPlayerVariables('FISH1').size, 4);
   assert.equal(gameState.isPlayerAlive('FISH1'), false);
@@ -167,12 +193,16 @@ test('tracks death, structured run history, and persistent mutation', () => {
   const offer = gameState.offerFeedingTwoFood('FISH1');
   gameState.setPlayerPendingFood('FISH1', 'feeding-2', offer);
   assert.equal(gameState.getPlayerFeedingTwoFood('FISH1').name, offer.name);
-  assert.equal(gameState.getPlayerVariables('FISH1').strength, 5);
-  assert.equal(gameState.getPlayerVariables('FISH1').speed, 5);
+  assert.equal(gameState.getPlayerVariables('FISH1').strength, playerVariableDefaults.strength);
+  assert.equal(gameState.getPlayerVariables('FISH1').speed, playerVariableDefaults.speed);
   assert.equal(gameState.getPlayerVariables('FISH1').size, 1);
   assert.equal(gameState.getPlayerVariables('FISH1').mutation, 2);
   assert.deepEqual(gameState.getPlayerLifecycle('FISH1').runs, [
-    { name: 'Ada', foodsEaten: ['Kelp', 'Clam', 'Puffer'] },
+    { name: 'Ada', foodsEaten: [
+      { name: 'Kelp', sizeGain: 1 },
+      { name: 'Clam', sizeGain: 1 },
+      { name: 'Puffer', sizeGain: 1 },
+    ] },
     { name: 'Bubbles', foodsEaten: [] },
   ]);
 
@@ -180,7 +210,11 @@ test('tracks death, structured run history, and persistent mutation', () => {
   const restored = new GameState();
   restored.restorePersistentState(savedState);
   assert.deepEqual(restored.getPlayerLifecycle('FISH1').runs, [
-    { name: 'Ada', foodsEaten: ['Kelp', 'Clam', 'Puffer'] },
+    { name: 'Ada', foodsEaten: [
+      { name: 'Kelp', sizeGain: 1 },
+      { name: 'Clam', sizeGain: 1 },
+      { name: 'Puffer', sizeGain: 1 },
+    ] },
     { name: 'Bubbles', foodsEaten: [] },
   ]);
   assert.equal(restored.getPlayerVariables('FISH1').mutation, 2);
@@ -241,14 +275,14 @@ test('does not resolve food or kill a fish before its run has a name', () => {
     ok: false,
     error: 'run_name_required',
   });
-  assert.equal(gameState.getPlayerVariables('FISH1').strength, 5);
+  assert.equal(gameState.getPlayerVariables('FISH1').strength, playerVariableDefaults.strength);
   assert.equal(gameState.getPlayerVariables('FISH1').size, 1);
   assert.equal(gameState.isPlayerAlive('FISH1'), true);
 
   assert.equal(gameState.setPlayerRunName('FISH1', 'Fin').ok, true);
   assert.equal(gameState.resolvePlayerFood('FISH1', 'eat', offer).dead, true);
   assert.deepEqual(gameState.getPlayerLifecycle('FISH1').runs, [
-    { name: 'Fin', foodsEaten: ['Tiny Shrimp'] },
+    { name: 'Fin', foodsEaten: [{ name: 'Tiny Shrimp', sizeGain: 1 }] },
   ]);
 });
 
@@ -275,7 +309,136 @@ test('fish size increases for eaten food, not declined food', () => {
   gameState.setPlayerPendingFood('FISH1', 'feeding-1', declinedFood);
   gameState.resolvePlayerFood('FISH1', 'decline', declinedFood);
   assert.equal(gameState.getPlayerVariables('FISH1').size, 2);
-  assert.deepEqual(gameState.getPlayerLifecycle('FISH1').runs[0].foodsEaten, ['Kelp']);
+  assert.deepEqual(gameState.getPlayerLifecycle('FISH1').runs[0].foodsEaten, [
+    { name: 'Kelp', sizeGain: 1 },
+  ]);
+});
+
+test('combat pairs assign predator by size and break equal-size ties between the pair', () => {
+  const { gameState } = createCombatGame();
+  const firstPlayer = gameState.players.get('FISH1');
+  firstPlayer.lifeState.runs[0].foodsEaten.push({ name: 'Kelp', sizeGain: 2 });
+  gameState.syncPlayerSize(firstPlayer);
+  const encounter = gameState.startCombatRound(['FISH1', 'FISH2', 'FISH1']);
+
+  assert.ok(['FISH1', 'FISH2'].includes(encounter.predatorId));
+  assert.ok(['FISH1', 'FISH2'].includes(encounter.preyId));
+  assert.notEqual(encounter.predatorId, encounter.preyId);
+  assert.equal(encounter.predatorId, 'FISH1');
+
+  firstPlayer.lifeState.runs[0].foodsEaten = [];
+  gameState.syncPlayerSize(firstPlayer);
+  const tieEncounter = gameState.startCombatRound(['FISH1', 'FISH2']);
+  assert.ok(['FISH1', 'FISH2'].includes(tieEncounter.predatorId));
+  assert.ok(['FISH1', 'FISH2'].includes(tieEncounter.preyId));
+  assert.notEqual(tieEncounter.predatorId, tieEncounter.preyId);
+});
+
+test('combat waits for both choices, resolves fight and flee checks, and persists outcomes', () => {
+  const { gameState, claims, encounter } = createCombatGame();
+  setCombatStats(gameState, claims, encounter.predatorId, { strength: 4, speed: 4 });
+  setCombatStats(gameState, claims, encounter.preyId, { strength: 5, speed: 5 });
+
+  const firstChoice = gameState.chooseCombatAction(
+    encounter.predatorId,
+    encounter.id,
+    'gulp',
+  );
+  assert.deepEqual(firstChoice, { ok: true, resolved: false });
+  assert.equal(gameState.getPlayerCombatPassage(encounter.predatorId), '04-Combat-Waiting-001');
+  assert.equal(gameState.chooseCombatAction(encounter.preyId, encounter.id, 'fight').outcome, 'escaped');
+  assert.equal(gameState.getPlayerCombatPassage(encounter.preyId), '04-Combat-Check-001');
+  assert.equal(gameState.continueCombatResult(encounter.predatorId, encounter.id).passage,
+    `04-Predator-Escaped-001`);
+  assert.equal(gameState.getPlayerCombatPassage(encounter.preyId), '04-Combat-Check-001');
+  assert.equal(gameState.continueCombatResult(encounter.preyId, encounter.id).passage,
+    '04-Prey-Escaped-001');
+  assert.equal(gameState.isPlayerAlive(encounter.preyId), true);
+
+  const saved = gameState.getPersistentState();
+  const restored = new GameState();
+  restored.restorePersistentState(saved);
+  assert.equal(restored.getPlayerCombatPassage(encounter.predatorId), '04-Predator-Escaped-001');
+  assert.equal(restored.getPlayerCombatPassage(encounter.preyId), '04-Prey-Escaped-001');
+
+  const fleeGame = createCombatGame();
+  setCombatStats(fleeGame.gameState, fleeGame.claims, fleeGame.encounter.predatorId, {
+    strength: 5,
+    speed: 3,
+  });
+  setCombatStats(fleeGame.gameState, fleeGame.claims, fleeGame.encounter.preyId, {
+    strength: 1,
+    speed: 4,
+  });
+  fleeGame.gameState.chooseCombatAction(fleeGame.encounter.predatorId, fleeGame.encounter.id, 'slurp');
+  const fleeResult = fleeGame.gameState.chooseCombatAction(
+    fleeGame.encounter.preyId,
+    fleeGame.encounter.id,
+    'flee',
+  );
+  assert.equal(fleeResult.outcome, 'escaped');
+  assert.equal(fleeGame.gameState.getPlayerCombatState(fleeGame.encounter.preyId).preySpeed, 4);
+});
+
+test('combat deaths add the prey name and size to predator history; give-up always dies', () => {
+  const { gameState, claims, encounter } = createCombatGame();
+  const predator = gameState.players.get(encounter.predatorId);
+  const prey = gameState.players.get(encounter.preyId);
+  predator.lifeState.runs[0].foodsEaten.push(
+    { name: 'Clam', sizeGain: 1 },
+    { name: 'Kelp', sizeGain: 1 },
+  );
+  gameState.syncPlayerSize(predator);
+  prey.lifeState.runs[0].foodsEaten.push({ name: 'Algae', sizeGain: 1 });
+  gameState.syncPlayerSize(prey);
+  gameState.startCombatRound([encounter.predatorId, encounter.preyId]);
+  const currentEncounter = gameState.cloneCombatEncounter();
+  setCombatStats(gameState, claims, currentEncounter.predatorId, { strength: 5, speed: 5 });
+  setCombatStats(gameState, claims, currentEncounter.preyId, { strength: 5, speed: 5 });
+
+  gameState.chooseCombatAction(currentEncounter.predatorId, currentEncounter.id, 'hear-it-out');
+  const giveUp = gameState.chooseCombatAction(
+    currentEncounter.preyId,
+    currentEncounter.id,
+    'give-up',
+  );
+  assert.equal(giveUp.outcome, 'surrendered');
+  assert.equal(gameState.isPlayerAlive(currentEncounter.preyId), false);
+  assert.equal(gameState.getPlayerVariables(currentEncounter.predatorId).size, 5);
+  assert.deepEqual(gameState.getPlayerLifecycle(currentEncounter.predatorId).runs[0].foodsEaten.at(-1), {
+    name: gameState.getPlayerVariables(currentEncounter.preyId).name,
+    sizeGain: 2,
+  });
+  assert.equal(gameState.getPlayerCombatPassage(currentEncounter.predatorId), '04-Predator-Surrendered-001');
+  assert.equal(gameState.getPlayerCombatPassage(currentEncounter.preyId), '04-Prey-Surrendered-001');
+  assert.equal(
+    gameState.continueCombatResult(currentEncounter.preyId, currentEncounter.id).passage,
+    '01-Death-001',
+  );
+  assert.equal(gameState.getPlayerCombatPassage(currentEncounter.preyId), '01-Death-001');
+
+  const failedFight = createCombatGame();
+  setCombatStats(failedFight.gameState, failedFight.claims, failedFight.encounter.predatorId, {
+    strength: 5,
+    speed: 5,
+  });
+  setCombatStats(failedFight.gameState, failedFight.claims, failedFight.encounter.preyId, {
+    strength: 5,
+    speed: 5,
+  });
+  failedFight.gameState.chooseCombatAction(
+    failedFight.encounter.predatorId,
+    failedFight.encounter.id,
+    'gulp',
+  );
+  const failedResult = failedFight.gameState.chooseCombatAction(
+    failedFight.encounter.preyId,
+    failedFight.encounter.id,
+    'fight',
+  );
+  assert.equal(failedResult.outcome, 'eaten');
+  assert.equal(failedFight.gameState.isPlayerAlive(failedFight.encounter.preyId), false);
+  assert.equal(failedFight.gameState.getPlayerVariables(failedFight.encounter.predatorId).size, 2);
 });
 
 test('resets Feeding 2 encountered foods when a player starts another run', () => {
@@ -746,8 +909,8 @@ test('stores initialized player variables only for the active claim', () => {
 
   assert.deepEqual(gameState.setPlayerVariables('FISH1', claim.playerToken, variables), {
     name: '',
-    strength: 5,
-    speed: 5,
+    strength: playerVariableDefaults.strength,
+    speed: playerVariableDefaults.speed,
     size: 1,
     mutation: 0,
     status: 'welcome',

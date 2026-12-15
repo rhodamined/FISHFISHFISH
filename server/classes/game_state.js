@@ -18,6 +18,7 @@ class GameState {
     this.feedingTwoClicksAtSize = 0;
     this.feedingTwoOffers = new Map();
     this.feedingTwoEncountered = new Map();
+    this.combatEncounter = null;
     this.modeId = 'character-selection';
     this.characterSelectionLocked = false;
     this.gameID = null;
@@ -48,6 +49,7 @@ class GameState {
     this.fedFoodIndexes = new Set();
     this.nextFoodIndex = 0;
     this.resetFeedingTwoState();
+    this.combatEncounter = null;
     this.modeId = 'character-selection';
     this.characterSelectionLocked = false;
     this.gameID = gameID;
@@ -175,6 +177,7 @@ class GameState {
     this.nextFoodIndex = normalizedNextFoodIndex;
     this.restoreFeedingTwoState(state.feedingTwoState);
     this.modeId = modeId;
+    this.combatEncounter = this.normalizeCombatEncounter(state.combatEncounter);
     this.characterSelectionLocked = characterSelectionLocked;
     this.gameID = state.gameID;
     this.issuedGameIDs.add(state.gameID);
@@ -190,6 +193,7 @@ class GameState {
       fedFoodIndexes: Array.from(this.fedFoodIndexes),
       nextFoodIndex: this.nextFoodIndex,
       feedingTwoState: this.getFeedingTwoState(),
+      combatEncounter: this.cloneCombatEncounter(),
       modeId: this.modeId,
       characterSelectionLocked: this.characterSelectionLocked,
       players: Array.from(this.players, ([playerId, player]) => ({
@@ -553,6 +557,7 @@ class GameState {
       characterSelectionLocked: this.characterSelectionLocked,
       feedingState: this.getFeedingState(),
       feedingTwoState: this.getFeedingTwoState(),
+      combatEncounter: this.cloneCombatEncounter(),
     };
   }
 
@@ -562,8 +567,302 @@ class GameState {
     }
     this.restoreFeedingState(state.feedingState);
     this.restoreFeedingTwoState(state.feedingTwoState);
+    this.combatEncounter = this.normalizeCombatEncounter(state.combatEncounter);
     this.modeId = state.modeId;
     this.characterSelectionLocked = state.characterSelectionLocked;
+  }
+
+  // Copy the active encounter so persistence and rollback never expose mutable game state.
+  cloneCombatEncounter() {
+    return this.combatEncounter
+      ? {
+        ...this.combatEncounter,
+        viewedResults: [...this.combatEncounter.viewedResults],
+      }
+      : null;
+  }
+
+  // Validate persisted encounter choices against the current player pool before restoring them.
+  normalizeCombatEncounter(encounter) {
+    if (encounter === undefined || encounter === null) return null;
+    const predatorChoices = ['gulp', 'slurp', 'hear-it-out'];
+    const preyChoices = ['fight', 'flee', 'give-up'];
+    const outcomes = ['surrendered', 'eaten', 'escaped'];
+    if (!encounter || typeof encounter !== 'object' || Array.isArray(encounter)
+      || typeof encounter.id !== 'string'
+      || !this.players.has(encounter.predatorId)
+      || !this.players.has(encounter.preyId)
+      || encounter.predatorId === encounter.preyId
+      || typeof encounter.predatorName !== 'string'
+      || typeof encounter.preyName !== 'string'
+      || !Number.isInteger(encounter.predatorRunIndex)
+      || !Number.isInteger(encounter.preyRunIndex)
+      || encounter.predatorRunIndex < 0
+      || encounter.preyRunIndex < 0
+      || encounter.predatorRunIndex
+        >= this.players.get(encounter.predatorId)?.lifeState.runs.length
+      || encounter.preyRunIndex
+        >= this.players.get(encounter.preyId)?.lifeState.runs.length
+      || !['choosing', 'check', 'complete'].includes(encounter.status)
+      || !(encounter.predatorChoice === null
+        || predatorChoices.includes(encounter.predatorChoice))
+      || !(encounter.preyChoice === null || preyChoices.includes(encounter.preyChoice))
+      || !(encounter.outcome === null || outcomes.includes(encounter.outcome))
+      || !Number.isInteger(encounter.preySize)
+      || encounter.preySize < 1
+      || !Array.isArray(encounter.viewedResults)
+      || encounter.viewedResults.some((playerId) => (
+        playerId !== encounter.predatorId && playerId !== encounter.preyId
+      ))
+      || new Set(encounter.viewedResults).size !== encounter.viewedResults.length
+      || !Array.isArray(encounter.completedResults)
+      || encounter.completedResults.some((playerId) => (
+        playerId !== encounter.predatorId && playerId !== encounter.preyId
+      ))
+      || new Set(encounter.completedResults).size !== encounter.completedResults.length) {
+      throw new Error('Saved combat encounter is invalid.');
+    }
+
+    const hasBothChoices = encounter.predatorChoice !== null && encounter.preyChoice !== null;
+    if ((encounter.status === 'choosing' && hasBothChoices)
+      || (encounter.status !== 'choosing'
+        && (!hasBothChoices || !encounter.outcome
+          || !Number.isFinite(encounter.predatorStrength)
+          || !Number.isFinite(encounter.preyStrength)
+          || !Number.isFinite(encounter.predatorSpeed)
+          || !Number.isFinite(encounter.preySpeed)))) {
+      throw new Error('Saved combat encounter result is invalid.');
+    }
+    return this.cloneCombatEncounterShape(encounter);
+  }
+
+  // Copy validated encounter fields without sharing the mutable result-view list.
+  cloneCombatEncounterShape(encounter) {
+    return {
+      id: encounter.id,
+      predatorId: encounter.predatorId,
+      preyId: encounter.preyId,
+      predatorName: encounter.predatorName,
+      preyName: encounter.preyName,
+      predatorRunIndex: encounter.predatorRunIndex,
+      preyRunIndex: encounter.preyRunIndex,
+      predatorChoice: encounter.predatorChoice,
+      preyChoice: encounter.preyChoice,
+      status: encounter.status,
+      outcome: encounter.outcome,
+      preySize: encounter.preySize,
+      predatorStrength: encounter.predatorStrength ?? null,
+      preyStrength: encounter.preyStrength ?? null,
+      predatorSpeed: encounter.predatorSpeed ?? null,
+      preySpeed: encounter.preySpeed ?? null,
+      viewedResults: [...encounter.viewedResults],
+      completedResults: [...encounter.completedResults],
+    };
+  }
+
+  // Keep selection isolated so future eligibility weights can replace this uniform pair draw.
+  // Assign predator/prey roles by size after choosing two active named fish.
+  startCombatRound(playerIds) {
+    this.combatEncounter = null;
+    for (const player of this.players.values()) {
+      player.lifeState.pendingFood = null;
+    }
+    const eligible = [...new Set(playerIds)]
+      .filter((playerId) => {
+        const player = this.players.get(playerId);
+        if (!player || !player.lifeState.alive || player.lifeState.currentRunIndex === null) {
+          return false;
+        }
+        return player.lifeState.runs[player.lifeState.currentRunIndex].name.trim() !== '';
+      });
+    if (eligible.length < 2) return null;
+
+    const firstIndex = randomInt(eligible.length);
+    const [firstId] = eligible.splice(firstIndex, 1);
+    const secondId = eligible[randomInt(eligible.length)];
+    const firstSize = this.getPlayerSize(this.players.get(firstId));
+    const secondSize = this.getPlayerSize(this.players.get(secondId));
+    const firstIsPredator = firstSize === secondSize
+      ? randomInt(2) === 0
+      : firstSize > secondSize;
+    const predatorId = firstIsPredator ? firstId : secondId;
+    const preyId = firstIsPredator ? secondId : firstId;
+    this.combatEncounter = {
+      id: randomUUID(),
+      predatorId,
+      preyId,
+      predatorName: this.players.get(predatorId).lifeState.runs[
+        this.players.get(predatorId).lifeState.currentRunIndex
+      ].name,
+      preyName: this.players.get(preyId).lifeState.runs[
+        this.players.get(preyId).lifeState.currentRunIndex
+      ].name,
+      predatorRunIndex: this.players.get(predatorId).lifeState.currentRunIndex,
+      preyRunIndex: this.players.get(preyId).lifeState.currentRunIndex,
+      predatorChoice: null,
+      preyChoice: null,
+      status: 'choosing',
+      outcome: null,
+      preySize: this.getPlayerSize(this.players.get(preyId)),
+      predatorStrength: null,
+      preyStrength: null,
+      predatorSpeed: null,
+      preySpeed: null,
+      viewedResults: [],
+      completedResults: [],
+    };
+    return this.cloneCombatEncounter();
+  }
+
+  // Return only a participant's own choice and the opponent's public identity.
+  getPlayerCombatState(playerId) {
+    playerId = this.findPlayerId(playerId);
+    const encounter = this.combatEncounter;
+    if (!playerId || !encounter
+      || ![encounter.predatorId, encounter.preyId].includes(playerId)) return null;
+    const isPredator = playerId === encounter.predatorId;
+    const isPrey = playerId === encounter.preyId;
+    const player = this.players.get(playerId);
+    if (player.lifeState.currentRunIndex
+      !== (isPredator ? encounter.predatorRunIndex : encounter.preyRunIndex)) return null;
+    return {
+      encounterId: encounter.id,
+      role: isPredator ? 'predator' : 'prey',
+      predatorName: encounter.predatorName,
+      preyName: encounter.preyName,
+      opponentName: isPredator ? encounter.preyName : encounter.predatorName,
+      ownChoice: isPredator ? encounter.predatorChoice : encounter.preyChoice,
+      predatorChoice: encounter.status === 'choosing' && !isPredator
+        ? null
+        : encounter.predatorChoice,
+      preyChoice: encounter.status === 'choosing' && !isPrey
+        ? null
+        : encounter.preyChoice,
+      status: encounter.status,
+      outcome: encounter.status === 'choosing' ? null : encounter.outcome,
+      preySize: encounter.preySize,
+      predatorStrength: encounter.predatorStrength,
+      preyStrength: encounter.preyStrength,
+      predatorSpeed: encounter.predatorSpeed,
+      preySpeed: encounter.preySpeed,
+    };
+  }
+
+  // Route a combat participant to choices, the synchronized check, or their role's result.
+  getPlayerCombatPassage(playerId) {
+    const combat = this.getPlayerCombatState(playerId);
+    if (!combat) {
+      return this.getPlayerPendingFood(playerId)?.modeId === 'feeding-2'
+        ? '03-Food-001'
+        : '04-Combat-001';
+    }
+    const encounter = this.combatEncounter;
+    if (encounter.status === 'choosing') {
+      return combat.ownChoice
+        ? '04-Combat-Waiting-001'
+        : combat.role === 'predator' ? '04-Predator-001' : '04-Prey-001';
+    }
+    if (encounter.status === 'check' && !encounter.viewedResults.includes(playerId)) {
+      return '04-Combat-Check-001';
+    }
+    if (encounter.completedResults.includes(playerId)) {
+      return this.isPlayerAlive(playerId)
+        ? '04-Combat-001'
+        : '01-Death-001';
+    }
+    const outcomePassage = {
+      surrendered: 'Surrendered',
+      eaten: 'Eaten',
+      escaped: 'Escaped',
+    }[encounter.outcome];
+    return `04-${combat.role === 'predator' ? 'Predator' : 'Prey'}-${outcomePassage}-001`;
+  }
+
+  // Record one role-specific choice and resolve the encounter only after both fish respond.
+  chooseCombatAction(playerId, encounterId, choice) {
+    playerId = this.findPlayerId(playerId);
+    const encounter = this.combatEncounter;
+    if (!playerId || !encounter || encounter.id !== encounterId
+      || encounter.status !== 'choosing') {
+      return { ok: false, error: 'combat_encounter_unavailable' };
+    }
+    if (!this.isPlayerAlive(playerId)
+      || this.players.get(playerId).lifeState.runs[
+        this.players.get(playerId).lifeState.currentRunIndex
+      ].name.trim() === '') {
+      return { ok: false, error: 'player_not_alive' };
+    }
+
+    const isPredator = playerId === encounter.predatorId;
+    const isPrey = playerId === encounter.preyId;
+    if ((!isPredator && !isPrey) || !this.getPlayerCombatState(playerId)) {
+      return { ok: false, error: 'not_in_combat' };
+    }
+    const allowed = isPredator ? ['gulp', 'slurp', 'hear-it-out'] : ['fight', 'flee', 'give-up'];
+    if (!allowed.includes(choice)) return { ok: false, error: 'invalid_combat_choice' };
+    const choiceKey = isPredator ? 'predatorChoice' : 'preyChoice';
+    if (encounter[choiceKey] !== null) return { ok: false, error: 'combat_choice_already_made' };
+    encounter[choiceKey] = choice;
+    if (encounter.predatorChoice === null || encounter.preyChoice === null) {
+      return { ok: true, resolved: false };
+    }
+
+    const predator = this.players.get(encounter.predatorId);
+    const prey = this.players.get(encounter.preyId);
+    encounter.predatorStrength = predator.variables.strength;
+    encounter.preyStrength = prey.variables.strength;
+    encounter.predatorSpeed = predator.variables.speed;
+    encounter.preySpeed = prey.variables.speed;
+    if (encounter.preyChoice === 'give-up') {
+      encounter.outcome = 'surrendered';
+    } else if (encounter.predatorChoice === 'hear-it-out') {
+      encounter.outcome = 'escaped';
+    } else if (encounter.preyChoice === 'fight') {
+      encounter.outcome = encounter.preyStrength > encounter.predatorStrength
+        ? 'escaped'
+        : 'eaten';
+    } else {
+      encounter.outcome = encounter.preySpeed > encounter.predatorSpeed
+        ? 'escaped'
+        : 'eaten';
+    }
+
+    if (encounter.outcome !== 'escaped') {
+      const preyRun = prey.lifeState.runs[prey.lifeState.currentRunIndex];
+      const predatorRun = predator.lifeState.runs[predator.lifeState.currentRunIndex];
+      predatorRun.foodsEaten.push({ name: preyRun.name, sizeGain: encounter.preySize });
+      this.syncPlayerSize(predator);
+      predator.variables.status = 'Eating';
+      prey.variables.strength = 0;
+      prey.variables.status = 'dead';
+      prey.lifeState.alive = false;
+      prey.lifeState.pendingFood = null;
+    }
+    encounter.status = (
+      ['gulp', 'slurp'].includes(encounter.predatorChoice)
+      && ['fight', 'flee'].includes(encounter.preyChoice)
+    ) ? 'check' : 'complete';
+    return { ok: true, resolved: true, outcome: encounter.outcome };
+  }
+
+  // Persist that each participant has viewed both their check and final result passage.
+  continueCombatResult(playerId, encounterId) {
+    playerId = this.findPlayerId(playerId);
+    const encounter = this.combatEncounter;
+    if (!playerId || !encounter || encounter.id !== encounterId
+      || !['check', 'complete'].includes(encounter.status)
+      || ![encounter.predatorId, encounter.preyId].includes(playerId)) {
+      return { ok: false, error: 'combat_result_unavailable' };
+    }
+    if (!this.getPlayerCombatState(playerId)) {
+      return { ok: false, error: 'combat_result_unavailable' };
+    }
+    if (encounter.status === 'check' && !encounter.viewedResults.includes(playerId)) {
+      encounter.viewedResults.push(playerId);
+    } else if (!encounter.completedResults.includes(playerId)) {
+      encounter.completedResults.push(playerId);
+    }
+    return { ok: true, passage: this.getPlayerCombatPassage(playerId) };
   }
 
   setMode(modeId) {
@@ -576,10 +875,15 @@ class GameState {
       return { ok: false, error: 'character_selection_locked' };
     }
 
+    // Drop prior offers and encounters so mode changes cannot reuse stale player actions.
     this.currentFood = null;
     this.fedFoodIndexes = new Set();
     this.nextFoodIndex = 0;
-    if (modeId === 'feeding-2') this.resetFeedingTwoState();
+    this.combatEncounter = null;
+    for (const player of this.players.values()) {
+      player.lifeState.pendingFood = null;
+    }
+    if (modeId === 'feeding-2' || modeId === 'combat-1') this.resetFeedingTwoState();
     this.modeId = modeId;
     if (modeId !== 'character-selection') this.characterSelectionLocked = true;
     return { ok: true, changed: true, mode: this.getModeState() };
@@ -669,7 +973,7 @@ class GameState {
       mutation: lifeState.mutation,
       runs: lifeState.runs.map((run) => ({
         name: run.name,
-        foodsEaten: [...run.foodsEaten],
+        foodsEaten: run.foodsEaten.map((food) => ({ ...food })),
       })),
       currentRunIndex: lifeState.currentRunIndex,
       alive: lifeState.alive,
@@ -723,12 +1027,27 @@ class GameState {
         || (run.name.trim() === '' && !currentRunMayBeUnnamed)
         || run.name.length > 80
         || !Array.isArray(run.foodsEaten)
-        || run.foodsEaten.some((foodName) => (
-          typeof foodName !== 'string' || foodName.length > 80
+        || run.foodsEaten.some((food) => (
+          typeof food === 'string'
+            ? food.length > 80
+            : !food
+              || typeof food !== 'object'
+              || Array.isArray(food)
+              || typeof food.name !== 'string'
+              || food.name.length > 80
+              || !Number.isInteger(food.sizeGain)
+              || food.sizeGain < 1
         ))) {
         throw new Error('Saved player run history is invalid.');
       }
-      return { name: run.name.trim(), foodsEaten: [...run.foodsEaten] };
+      return {
+        name: run.name.trim(),
+        foodsEaten: run.foodsEaten.map((food) => (
+          typeof food === 'string'
+            ? { name: food, sizeGain: 1 }
+            : { name: food.name, sizeGain: food.sizeGain }
+        )),
+      };
     });
 
     const currentRunIndex = state.currentRunIndex;
@@ -787,7 +1106,7 @@ class GameState {
         && lifeState.runs[lifeState.currentRunIndex].name === '',
       runs: lifeState.runs.map((run) => ({
         name: run.name,
-        foodsEaten: [...run.foodsEaten],
+        foodsEaten: run.foodsEaten.map((food) => ({ ...food })),
       })),
     };
   }
@@ -898,6 +1217,7 @@ class GameState {
       : null;
   }
 
+  // Resolve a server-issued food offer, including Feeding 2 offers served during Combat 1.
   resolvePlayerFood(playerId, action, expectedFood) {
     playerId = this.findPlayerId(playerId);
     if (!playerId || !this.isPlayerAlive(playerId)) {
@@ -912,8 +1232,10 @@ class GameState {
       return { ok: false, error: 'run_name_required' };
     }
     const pendingFood = player.lifeState.pendingFood;
+    const foodModeIsActive = pendingFood?.modeId === this.modeId
+      || (this.modeId === 'combat-1' && pendingFood?.modeId === 'feeding-2');
     if (!pendingFood
-      || pendingFood.modeId !== this.modeId
+      || !foodModeIsActive
       || !expectedFood
       || !this.areFoodItemsEqual(pendingFood.food, expectedFood)) {
       return { ok: false, error: 'no_food_offer' };
@@ -927,7 +1249,10 @@ class GameState {
       player.variables.strength += food.strengthModifier;
       player.variables.speed += food.speedModifier;
       player.lifeState.mutation += food.mutationModifier;
-      player.lifeState.runs[player.lifeState.currentRunIndex].foodsEaten.push(food.name);
+      player.lifeState.runs[player.lifeState.currentRunIndex].foodsEaten.push({
+        name: food.name,
+        sizeGain: 1,
+      });
     } 
     // if a player declines to eat
     else {
@@ -972,13 +1297,18 @@ class GameState {
   }
 
   getPlayerSize(player) {
+    // Fish size is the base size plus each eaten item's stored size contribution.
     const currentRunIndex = player.lifeState.currentRunIndex;
     return currentRunIndex === null
       ? 1
-      : 1 + player.lifeState.runs[currentRunIndex].foodsEaten.length;
+      : 1 + player.lifeState.runs[currentRunIndex].foodsEaten.reduce(
+        (total, food) => total + food.sizeGain,
+        0,
+      );
   }
 
   syncPlayerSize(player) {
+    // Re-derive size from authoritative run history instead of trusting client values.
     player.variables.size = this.getPlayerSize(player);
   }
 
@@ -1100,8 +1430,17 @@ class GameState {
         ...(player.lifeState.currentRunIndex !== null && !player.lifeState.alive
           ? { dead: true }
           : {}),
-        ...(this.modeId === 'feeding-2'
-          ? { feedingTwoOffer: this.getPlayerFeedingTwoFood(playerId) }
+        ...(this.modeId === 'feeding-2' || this.modeId === 'combat-1'
+          ? {
+            feedingTwoOffer: this.modeId === 'combat-1'
+              ? player.lifeState.pendingFood?.modeId === 'feeding-2'
+                ? { ...player.lifeState.pendingFood.food }
+                : null
+              : this.getPlayerFeedingTwoFood(playerId),
+            ...(this.getPlayerCombatState(playerId)
+              ? { combatRole: this.getPlayerCombatState(playerId).role }
+              : {}),
+          }
           : {}),
         status: player.playerToken ? 'joined' : 'available',
         connectionStatus: !player.playerToken

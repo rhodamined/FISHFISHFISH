@@ -27,9 +27,10 @@ Name input and passage changes synchronize these values to the server; a
 successful save is required before the dashboard receives the updated player
 name and status. On reconnect or server
 restart, the server returns the saved values to the client. Starting a new game
-resets them to their `StoryInit` defaults. Initial strength and speed are both
-`5`; fish size starts at `1` and is derived as `1 +` foods eaten in the
-current run. Keep `shared/player-variables.js` and
+resets them to their `StoryInit` defaults. Fish size starts at `1` and is
+derived as `1 +` the sum of current-run eaten-food `sizeGain` values. Ordinary
+food contributes `1`; eaten prey contributes its size. Keep
+`shared/player-variables.js` and
 `client/project/twee/00-Start.twee` aligned.
 
 ## Connection status

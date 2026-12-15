@@ -10,14 +10,15 @@ current food are shared with SugarCube.
 | `character-selection` | Initial game mode; players join and enter their names. | The game initializes or a new game starts. | Players remain in the existing join/name flow. | Shows `FISH GAME`; becomes unavailable after leaving this mode. |
 | `feeding-1` | First feeding mode, using the ordered worksheet-index-2 database. | Dashboard operator selects **Feeding 1**. | Players with active fish enter `02-Food-001`; the server selects the first food. New runs enter the active passage without resetting shared progress. | Shows the current food and its `current/total` position; **Feeding time** advances the list and is disabled after the last item. Leaving and re-entering resets the list to its first item. |
 | `feeding-2` | Individual random food offers from the worksheet-index-3 database. | Dashboard operator selects **Feeding 2**. | Players with active fish enter `03-Food-001`; each receives their own `currentFood` offer when one is assigned. A new run resets only that player's encountered pool and receives a new offer at the current size. | Player cards show each player's offered food name; the Info Card displays floating numbered fish images. **Feeding time** offers unseen foods at the current size; size advances after two clicks and stops at the largest distinct size. |
-| `combat-1` | Placeholder for future combat behavior. | Dashboard operator selects **Combat 1**. | Joined players enter `04-Combat-001`. | Shows placeholder text; no combat controls yet. |
+| `combat-1` | Server-selected predator/prey encounter plus Feeding 2 offers for other active fish. | Dashboard operator selects **Combat 1**. | Selected fish enter their role choice passage; other active fish enter `03-Food-001` when offered food. | Player cards show combat role or food offer; **Feeding time** starts another combat round and advances Feeding 2 progression. |
 
 The server owns the mode catalog, validates transitions, and persists the
 active mode. Leaving Character Selection locks it until a new game starts.
 Selecting the already-active mode does not repeat its entry behavior. Entering
 Feeding 2 resets its per-player offer histories, restarts the size sequence,
 and immediately assigns an initial offer at the first size to each active
-fish. This initial assignment does not count as a button click. A player who
+fish. Combat 1 does the same for its non-combatants after selecting a pair.
+These initial assignments do not count as a button click. A player who
 has not started a fish chooses a name first, then receives the current food
 size offer. Food-level sizing is named `foodSize` in application records,
 separate from the fish's player variable `size`.
@@ -30,10 +31,42 @@ history. After two clicks at the largest size, further clicks are no-ops and
 report that no new foods are available; unoffered foods at earlier sizes are
 not revisited.
 
+### Combat 1 rounds
+
+The server selects two joined, named, living fish uniformly from the eligible
+pool. The larger fish is predator; equal-size fish are assigned roles randomly.
+Pairing is isolated in `GameState.startCombatRound()` so future conditional
+selection weights can replace the uniform draw without moving authority to the
+client. The predator sees `04-Predator-001` and chooses `gulp`, `slurp`, or
+`hear-it-out`; the prey sees `04-Prey-001` and chooses `fight`, `flee`, or
+`give-up`. Each choice is bound to the persisted encounter ID and resolves
+only after both choices are saved.
+
+Give up always kills the prey. Hear it out lets a fighting or fleeing prey
+escape. Against gulp/slurp, Fight compares strength and Flee compares speed;
+the prey escapes only when its stat is strictly greater, so ties mean the prey
+dies. Gulp/slurp plus Fight/Flee sends both participants to
+`04-Combat-Check-001` to display the relevant stat values before their
+role-specific outcome passage. Other outcomes route directly to one of three
+result passages for each role: surrendered, eaten, or escaped.
+
+When prey dies, the predator records the prey's fish name as an eaten item and
+adds the prey's size as that item's `sizeGain`. The prey's run is marked dead
+and the predator's size is recalculated from its current-run history. Every
+dashboard **Feeding time** click cancels an unresolved encounter, selects a
+fresh pair, and advances the Feeding 2 size/click progression for the other
+active fish. Offers and combat state are saved before clients are notified;
+save failures restore the previous encounter, offers, and participant runs.
+Reconnecting players are routed to their current role, waiting, stat-check, or
+result passage. The server rejects choices submitted against a cancelled or
+already-resolved encounter.
+
 ## Current food synchronization
 
 The server owns the selected current food. Feeding 1 persists one shared
-selection; Feeding 2 persists an individual offer per player. The successful
+selection; Feeding 2 and Combat 1 persist individual offers per player.
+Combat participants instead receive their server-assigned encounter and role.
+The successful
 `game:join` acknowledgement includes the active mode and that player's
 appropriate current food. The client restores the mode passage and SugarCube
 `currentFood`. If no food is selected, the acknowledgement carries `null`,
@@ -41,7 +74,9 @@ clearing stale client data.
 
 The `game:mode:changed` event navigates active fish to the selected mode's
 entry passage. The `feeding:food` event updates a player's selected food and
-returns them to the active Feeding mode passage without changing modes. Food
+returns them to the active Feeding mode passage without changing modes.
+`game:combat:round` assigns the next combat roles and food offers after a
+dashboard **Feeding time** press. Food
 offers are game state, not part of per-player variables. A player's pending
 offer is stored with their current run. Eating or declining it is validated
 and persisted by the server before the player story navigates to a result
@@ -64,17 +99,39 @@ client's state and navigate; on failure, keep the current passage and show an
 actionable message. A prepared run remains unnamed until valid name input is
 accepted, and cannot resolve food before then.
 
+### Client combat choice flow
+
+The client treats `$combat`, `$predator`, `$preyName`, and `$otherFishName` as
+presentation data restored from the server. Choice passages submit an action
+with the current `encounterId` through `FishGame.chooseCombatAction()`. The
+server accepts only the choice valid for that player's role, persists it, and
+waits for the other participant. Once both choices are recorded, it persists
+the outcome and updated player/run state before sending
+`game:combat:resolved` to both players. Gulp/slurp plus Fight/Flee first routes
+both players to the stat-check passage; each participant's Continue action is
+persisted before routing to their own outcome passage. A result passage's
+Continue action is also persisted; dead prey then proceeds to `01-Death-001`.
+
+The dashboard's **Feeding time** press is the only combat round-advance
+control. It cancels the previous encounter, creates a new pair, clears stale
+pending offers, and issues Feeding 2 offers to the other active fish. Every
+choice carries an encounter ID, so a client action from a cancelled round
+cannot affect the new one. On reconnect, the server routes each client to its
+current role choice, waiting, stat-check, outcome, or death passage.
+
 ## Player runs and death
 
 Each Player ID owns persistent mutation and an ordered history of fish runs.
-Each run stores its fish name and the food names eaten during that run. New
-runs reset strength and speed to `5` and fish size to `1`, matching the shared defaults in
+Each run stores its fish name and ordered food records (`name`, `sizeGain`)
+eaten during that run. New runs reset strength and speed to their shared
+defaults and fish size to `1`, matching the contract in
 `shared/player-variables.js` and SugarCube `StoryInit` in
 `client/project/twee/00-Start.twee`; preserve mutation and start with an empty
-eaten-food list. Fish size is server-derived as `1 + foodsEaten.length` for
-the current run; eating increments it, declining does not. The `00-Eaten-Fish`
-passage prints the current run's eaten foods in order. Only eaten foods apply
-their mutation modifier or enter the list; declining food costs one strength.
+eaten-food list. Fish size is server-derived as `1 + sum(foodsEaten.sizeGain)`
+for the current run. Ordinary food contributes `1`; eaten prey contributes its
+size. Legacy saved food-name strings migrate to records with `sizeGain: 1`.
+The `00-Eaten-Fish` passage prints the current run's eaten foods in order. Only eaten foods apply
+their mutation modifier or enter the list; declining food is not recorded.
 
 When a food choice leaves strength at or below zero, the server clamps
 strength to zero, marks the active fish dead, saves the result, and routes the
@@ -87,9 +144,12 @@ list is blank after the colon. An in-progress run is omitted until it has a
 name, and the server rejects food decisions for unnamed runs. Starting over
 creates a new run for the same Player ID. A new run in Feeding 1 or Feeding 2
 uses the current shared mode without resetting its progress; in Feeding 2,
-only that player's encountered-food pool resets. A new run in Combat 1 enters
-`04-Combat-New-Life-001`. Dead players remain on the death passage across
-reconnects and are not navigated by dashboard mode changes.
+only that player's encountered-food pool resets. A new run in Combat 1 is
+eligible for a later pairing and receives a Feeding 2 offer when one is
+available and the player is not currently assigned to combat. A dead prey
+reconnects to its combat result passage until it continues; it then returns to
+`01-Death-001`. Dead players are not navigated by subsequent dashboard mode
+changes.
 
 ## Feeding order and progress
 
@@ -104,7 +164,10 @@ previously been offered at the current `foodSize`. The current food size advance
 after every two button clicks through distinct sizes in ascending order, then
 stops at the largest size. The global size and click progress, each player's
 current offer, and each player's encountered worksheet-row indexes are
-persisted. Leaving and re-entering Feeding 2 resets this state.
+persisted. Leaving and re-entering Feeding 2 resets this state. Combat 1 uses
+the same progression: entering Combat resets it and gives the non-combatants
+initial offers; each **Feeding time** press advances the progression for the
+fish not selected into the new encounter.
 
 ## State ownership
 
@@ -114,6 +177,7 @@ persisted. Leaving and re-entering Feeding 2 resets this state.
 | Current food and Feeding 1 progress | Server game state | Current selection, next worksheet-row index, and served rows are persisted; mode entry and food advances are sent to clients. |
 | Feeding 2 database | Google Sheets worksheet index 3, normalized by the server | Sheet `Size` maps to application field `foodSize`; data is loaded at startup and new-game time and persisted separately from Feeding 1. Legacy save records using `size` are normalized to `foodSize`. |
 | Feeding 2 food-size progression and per-player offers/history | Server game state | Persisted across restarts; global progression resets when entering Feeding 2 or starting a new game, and a player's encountered pool also resets at the start of each run. |
+| Combat encounter, choices, stat checks, and result routing | Server game state | Pair, roles, run identities, choices, outcome, stat snapshot, and each participant's result-passage progress are persisted. A new Feeding time round replaces the encounter. |
 | Player variables | Server game state, synchronized from SugarCube | Defaults and supported keys are defined in `shared/player-variables.js`; values are persisted per player and returned on join/reconnect. Mutation and derived fish `size` are server-owned and cannot be overwritten by client synchronization. Twine's `StoryInit` defaults are tested against this contract. |
 | Player runs, death, mutation, and pending food decision | Server game state | Persisted per Player ID; reset for a new game. The Feeding 2 encountered-food pool resets for that player at each new run. |
 

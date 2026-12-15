@@ -20,7 +20,8 @@ So new to the world.
 <<set _run to $runHistory[_i]>>\
 <<if _run.name is not "">>\
 <<if _printedRun>><<print "\n---\n">><</if>>\
-<<print _run.name + ": " + _run.foodsEaten.join(", ")>>
+<<print _run.name + ": ">>\
+<<for _foodIndex = 0; _foodIndex < _run.foodsEaten.length; _foodIndex++>><<print _run.foodsEaten[_foodIndex].name>><<if _foodIndex < _run.foodsEaten.length - 1>>, <</if>><</for>>
 <<set _printedRun to true>>\
 <</if>>\
 <</for>>\

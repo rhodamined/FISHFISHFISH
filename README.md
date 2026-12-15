@@ -293,17 +293,18 @@ live; the client also synchronizes variables when a SugarCube passage changes.
 The server validates and saves each update before broadcasting the changed
 name to the dashboard. Run history, mutation, and the current pending food
 decision are persisted alongside those variables. The shared initial values
-for `$strength` and `$speed` are both `5`, and `$size` starts at `1`; keep them aligned with
-`shared/player-variables.js` and the `StoryInit` assignments in
+for player variables are defined in `shared/player-variables.js`; keep them
+aligned with the `StoryInit` assignments in
 `client/project/twee/00-Start.twee`.
 
 Each Player ID has a series of fish runs. A new run starts with strength and
-speed at `5` and fish size at `1`, asks for a name, and retains the player's
-accumulated mutation. Fish size is `1 +` the number of foods eaten in the
-current run; the ordered list is displayed in the `00-Eaten-Fish` passage
-included in the shared stats passage. Declining food does not change size.
+speed at the shared defaults and fish size at `1`, asks for a name, and retains
+the player's accumulated mutation. Fish size is `1 +` the sum of the
+`sizeGain` values for foods eaten in the current run. Ordinary food contributes
+`1`; eating a prey contributes the prey's size. The ordered food-name list is
+displayed in the `00-Eaten-Fish` passage included in the shared stats passage.
 Eating food applies its strength, speed, and mutation modifiers and records its
-name in that run; declining food reduces strength by `1` and is not recorded as
+name and size contribution in that run; declining food is not recorded as
 eaten. The server handles the choice and saves the result before the client
 shows it. When strength reaches `0` or lower, it is clamped to `0`, the run is
 marked dead, and the client immediately enters `01-Death-001`. The death
@@ -313,15 +314,35 @@ its fish name and colon, with the food list left blank. The server retains run
 records as structured data; the client formats them for display. An in-progress
 run is omitted from this history until its name is entered.
 
+## Combat 1
+
+Selecting Combat 1 immediately starts a server-owned round. The server randomly
+selects two joined, named, living fish; the larger one is the predator, and
+equal-size roles are randomized. The predator chooses Gulp it, Slurp it, or
+Hear it out; the prey chooses Fight, Flee, or Give up. Both choices are
+required before resolution. A failed Fight strength check or Flee speed check
+kills the prey; the prey escapes only when its relevant stat is strictly higher
+than the predator's. Hear it out lets a fighting or fleeing prey escape. Give
+up always kills the prey. Whenever the prey dies, its predator records the
+prey's name in the current run and gains size equal to the prey's size.
+
+The dashboard's **Feeding time** button starts the next combat round: it
+cancels unresolved choices, selects a fresh pair, and advances Feeding 2 offers
+for the other active fish. Combat choices, round identity, stat-check results,
+and per-player result-passage progress are persisted. Reconnecting clients
+resume their server-assigned role and encounter passage; stale choices from
+cancelled rounds are rejected. The detailed flow and passage contract are in
+`docs/game-state-catalog.md`.
+
 **Try Again** creates a fresh run for the same Player ID. It resets strength
 and speed, asks for a new name, and carries mutation and previous run history
 forward. In Feeding 1 or Feeding 2, the new fish joins the active mode without
-changing shared mode progress. In Combat 1, it enters the
-`04-Combat-New-Life-001` placeholder. Dead fish remain on the death passage
-across reconnects and are not moved by dashboard mode changes. Rejoining an
-unstarted Player ID opens `01-Fish-001`; rejoining a dead player opens
-`01-Death-001`. Starting a new game resets all runs and mutation to the
-`StoryInit` defaults.
+changing shared mode progress. In Combat 1, it receives a Feeding 2 offer
+when one is available and otherwise waits for a future round. A dead prey can
+resume its combat result passage after reconnecting until it continues; after
+that, and on later mode changes, it returns to `01-Death-001`. Rejoining an
+unstarted Player ID opens `01-Fish-001`. Starting a new game resets all runs
+and mutation to the `StoryInit` defaults.
 
 ## Dashboard status
 
@@ -367,8 +388,17 @@ the button remains enabled but further clicks do not change state and report
 that no new foods are available. An active fish that starts a new run during
 Feeding 2 has its own encountered-food pool reset and receives a fresh offer
 without changing the shared size or click progress. The Feeding 2 passage
-currently remains a placeholder for future story work. **Combat 1** remains a
-placeholder.
+currently remains a placeholder for future story work.
+
+Combat 1 selects two active named fish when entered. Fish size assigns the
+predator; ties are broken randomly. Both participants choose before the server
+resolves the encounter. Fight checks strength, Flee checks speed, Give up
+always kills the prey, and the prey escapes a check only when its stat is
+strictly higher. A deceased prey contributes its name and size to the
+predator's current-run food history and size. Other fish receive Feeding 2
+offers. The dashboard's **Feeding time** button cancels any unresolved
+encounter, selects a new pair, and advances Feeding 2 progression for the
+non-combatants.
 
 ### Client food interaction contract
 
