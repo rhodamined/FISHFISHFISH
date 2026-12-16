@@ -248,9 +248,9 @@ You are waiting for the next combat round.
 &lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="16" name="04-Combat-New-Life-001" tags="" position="725,225" size="100,100">&lt;&lt;set $status to &quot;combat 1&quot;&gt;&gt;\
 &lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
 
-Your new fish is ready and will be eligible for a future combat round.</tw-passagedata><tw-passagedata pid="17" name="04-Predator-001" tags="" position="850,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+Your new fish is ready, but combat for new lives is not available yet.</tw-passagedata><tw-passagedata pid="17" name="04-Predator-001" tags="" position="850,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
-Your food option is $otherFishName.
+You see a smaller fish. Its name is $otherFishName.
 
 You are so hungry.
 
@@ -258,7 +258,7 @@ You are so hungry.
 &lt;&lt;link &quot;Slurp it&quot;&gt;&gt;&lt;&lt;run window.FishGame.chooseCombatAction(&quot;slurp&quot;)&gt;&gt;&lt;&lt;/link&gt;&gt;
 &lt;&lt;link &quot;Hear it out&quot;&gt;&gt;&lt;&lt;run window.FishGame.chooseCombatAction(&quot;hear-it-out&quot;)&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="18" name="04-Prey-001" tags="" position="975,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
-Oh no. $predator is going to eat you.
+$predator is going to eat you.
 
 &lt;&lt;link &quot;Fight&quot;&gt;&gt;&lt;&lt;run window.FishGame.chooseCombatAction(&quot;fight&quot;)&gt;&gt;&lt;&lt;/link&gt;&gt;
 &lt;&lt;link &quot;Flee&quot;&gt;&gt;&lt;&lt;run window.FishGame.chooseCombatAction(&quot;flee&quot;)&gt;&gt;&lt;&lt;/link&gt;&gt;
@@ -284,29 +284,21 @@ Your choice is recorded. Waiting for the other fish.</tw-passagedata><tw-passage
 
 &lt;&lt;link &quot;Continue&quot;&gt;&gt;&lt;&lt;run window.FishGame.continueCombat()&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="21" name="04-Predator-Surrendered-001" tags="" position="100,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
-$preyName gave up. You ate $preyName and gained $combat.preySize size.
+$preyName gave up. You ate $preyName and gained $combat.preySize size.</tw-passagedata><tw-passagedata pid="22" name="04-Predator-Eaten-001" tags="" position="225,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
-&lt;&lt;link &quot;Continue&quot;&gt;&gt;&lt;&lt;run window.FishGame.continueCombat()&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="22" name="04-Predator-Eaten-001" tags="" position="225,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+$preyName could not escape. You ate $preyName and gained $combat.preySize size.</tw-passagedata><tw-passagedata pid="23" name="04-Predator-Escaped-001" tags="" position="350,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
-$preyName could not escape. You ate $preyName and gained $combat.preySize size.
-
-&lt;&lt;link &quot;Continue&quot;&gt;&gt;&lt;&lt;run window.FishGame.continueCombat()&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="23" name="04-Predator-Escaped-001" tags="" position="350,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
-
-$preyName got away.
-
-&lt;&lt;link &quot;Continue&quot;&gt;&gt;&lt;&lt;run window.FishGame.continueCombat()&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="24" name="04-Prey-Surrendered-001" tags="" position="475,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+$preyName got away.</tw-passagedata><tw-passagedata pid="24" name="04-Prey-Surrendered-001" tags="" position="475,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
 You gave up. $predator ate you.
 
-&lt;&lt;link &quot;Continue&quot;&gt;&gt;&lt;&lt;run window.FishGame.continueCombat()&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="25" name="04-Prey-Eaten-001" tags="" position="600,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+&lt;&lt;link &quot;Continue&quot;&gt;&gt;&lt;&lt;goto &quot;01-Death-001&quot;&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="25" name="04-Prey-Eaten-001" tags="" position="600,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
 You lost the combat check. $predator ate you.
 
-&lt;&lt;link &quot;Continue&quot;&gt;&gt;&lt;&lt;run window.FishGame.continueCombat()&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="26" name="04-Prey-Escaped-001" tags="" position="725,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+&lt;&lt;link &quot;Continue&quot;&gt;&gt;&lt;&lt;goto &quot;01-Death-001&quot;&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="26" name="04-Prey-Escaped-001" tags="" position="725,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
 You got away from $predator.
-
-&lt;&lt;link &quot;Continue&quot;&gt;&gt;&lt;&lt;run window.FishGame.continueCombat()&gt;&gt;&lt;&lt;/link&gt;&gt;
 
 &gt; Fight
 &gt; Flee

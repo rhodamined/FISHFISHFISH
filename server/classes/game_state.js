@@ -1256,8 +1256,7 @@ class GameState {
     } 
     // if a player declines to eat
     else {
-      // player.variables.strength -= 1;
-      // right now -- nothing happens. Everyone else will grow. 
+      player.variables.strength -= 1;
     }
     this.syncPlayerSize(player);
     player.variables.mutation = player.lifeState.mutation;

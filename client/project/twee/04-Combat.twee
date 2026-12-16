@@ -9,13 +9,13 @@ You are waiting for the next combat round.
 <<set $status to "combat 1">>\
 <<include "00-Your-Stats">>\
 
-Your new fish is ready and will be eligible for a future combat round.
+Your new fish is ready, but combat for new lives is not available yet.
 
 :: 04-Predator-001
 
 <<include "00-Your-Stats">>
 
-Your food option is $otherFishName.
+You see a smaller fish. Its name is $otherFishName.
 
 You are so hungry.
 
@@ -27,7 +27,7 @@ You are so hungry.
 
 <<include "00-Your-Stats">>
 
-Oh no. $predator is going to eat you.
+$predator is going to eat you.
 
 <<link "Fight">><<run window.FishGame.chooseCombatAction("fight")>><</link>>
 <<link "Flee">><<run window.FishGame.chooseCombatAction("flee")>><</link>>
@@ -67,15 +67,11 @@ Your choice is recorded. Waiting for the other fish.
 
 $preyName gave up. You ate $preyName and gained $combat.preySize size.
 
-<<link "Continue">><<run window.FishGame.continueCombat()>><</link>>
-
 :: 04-Predator-Eaten-001
 
 <<include "00-Your-Stats">>
 
 $preyName could not escape. You ate $preyName and gained $combat.preySize size.
-
-<<link "Continue">><<run window.FishGame.continueCombat()>><</link>>
 
 :: 04-Predator-Escaped-001
 
@@ -83,15 +79,13 @@ $preyName could not escape. You ate $preyName and gained $combat.preySize size.
 
 $preyName got away.
 
-<<link "Continue">><<run window.FishGame.continueCombat()>><</link>>
-
 :: 04-Prey-Surrendered-001
 
 <<include "00-Your-Stats">>
 
 You gave up. $predator ate you.
 
-<<link "Continue">><<run window.FishGame.continueCombat()>><</link>>
+<<link "Continue">><<goto "01-Death-001">><</link>>
 
 :: 04-Prey-Eaten-001
 
@@ -99,15 +93,13 @@ You gave up. $predator ate you.
 
 You lost the combat check. $predator ate you.
 
-<<link "Continue">><<run window.FishGame.continueCombat()>><</link>>
+<<link "Continue">><<goto "01-Death-001">><</link>>
 
 :: 04-Prey-Escaped-001
 
 <<include "00-Your-Stats">>
 
 You got away from $predator.
-
-<<link "Continue">><<run window.FishGame.continueCombat()>><</link>>
 
 > Fight
 > Flee
