@@ -4,28 +4,15 @@
 You're a little baby fish.
 So new to the world. 
 
-<label for="player-name">What's your name?</label>
+<form id="player-name-form">\
+  <label for="player-name">What's your name?</label>
 
-<input id="player-name" type="text" maxlength="8" placeholder="Enter name here" autofocus required>
-<p data-player-sync-status aria-live="polite"></p>\
-<div id="name-confirmation" class="name-confirmation">\
-  <<link ">That's my name!">>\
-    <<run window.FishGame.startRun($name)>>\
-  <</link>>\
-</div>\
-
----
-<<set _printedRun to false>>\
-<<for _i = $runHistory.length - 1; _i >= 0; _i-->>\
-<<set _run to $runHistory[_i]>>\
-<<if _run.name is not "">>\
-<<if _printedRun>><<print "\n---\n">><</if>>\
-<<print _run.name + ": ">>\
-<<for _foodIndex = 0; _foodIndex < _run.foodsEaten.length; _foodIndex++>><<print _run.foodsEaten[_foodIndex].name>><<if _foodIndex < _run.foodsEaten.length - 1>>, <</if>><</for>>
-<<set _printedRun to true>>\
-<</if>>\
-<</for>>\
-
+  <input id="player-name" type="text" maxlength="8" placeholder="Enter name here" autofocus required>
+  <p data-player-sync-status aria-live="polite"></p>\
+  <div id="name-confirmation" class="name-confirmation">\
+    <button type="submit">That's my name!</button>\
+  </div>\
+</form>\
 
 :: 01-Fish-002
 <<include "00-Your-Stats">>\

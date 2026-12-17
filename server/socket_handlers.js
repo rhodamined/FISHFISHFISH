@@ -343,6 +343,9 @@ function registerSocketHandlers(
         }
 
         io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());
+        const passage = mode.id === 'combat-1'
+          ? currentFood ? '03-Food-001' : '04-Combat-001'
+          : mode.passage || '01-Fish-002';
         acknowledge({
           ok: true,
           variables: gameState.getPlayerVariables(playerId),
@@ -352,7 +355,7 @@ function registerSocketHandlers(
             ? { combat: gameState.getPlayerCombatState(playerId) }
             : {}),
           mode,
-          passage: '01-Fish-001',
+          passage,
         });
       };
 

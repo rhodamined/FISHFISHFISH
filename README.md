@@ -297,11 +297,14 @@ for player variables are defined in `shared/player-variables.js`; keep them
 aligned with the `StoryInit` assignments in
 `client/project/twee/00-Start.twee`.
 
-Each Player ID has a series of fish runs. A new run starts with strength and
-speed at the shared defaults and fish size at `1`, asks for a name, and retains
-the player's accumulated mutation. Fish size is `1 +` the sum of the
-`sizeGain` values for foods eaten in the current run. Ordinary food contributes
-`1`; eating a prey contributes the prey's size. The ordered food-name list is
+Each Player ID has a series of fish runs. The player chooses a name during
+Character Selection; subsequent runs reuse that original name with a run
+number, such as `Bob 2` and `Bob 3`. The server assigns retry names
+automatically, and later variable synchronization cannot rename a run. Every
+new run starts with strength and speed at the shared defaults and fish size
+at `1`, while retaining the player's accumulated mutation. Fish size is `1 +`
+the sum of the `sizeGain` values for foods eaten in the current run. Ordinary
+food contributes `1`; eating a prey contributes the prey's size. The ordered food-name list is
 displayed in the `00-Eaten-Fish` passage included in the shared stats passage.
 Eating food applies its strength, speed, and mutation modifiers and records its
 name and size contribution in that run; declining food is not recorded as
@@ -334,11 +337,13 @@ resume their server-assigned role and encounter passage; stale choices from
 cancelled rounds are rejected. The detailed flow and passage contract are in
 `docs/game-state-catalog.md`.
 
-**Try Again** creates a fresh run for the same Player ID. It resets strength
-and speed, asks for a new name, and carries mutation and previous run history
-forward. In Feeding 1 or Feeding 2, the new fish joins the active mode without
-changing shared mode progress. In Combat 1, it receives a Feeding 2 offer
-when one is available and otherwise waits for a future round. A dead prey can
+**Try Again** creates a fresh run for the same Player ID using the original
+name followed by the next run number. It resets strength and speed, and carries
+mutation and previous run history forward. The `01-Fish-New-Life` passage
+shows the assigned name before continuing into the current mode. In Feeding 1
+or Feeding 2, the new fish joins the active mode without changing shared mode
+progress. In Combat 1, it receives a Feeding 2 offer when one is available and
+otherwise waits for a future round. A dead prey can
 resume its combat result passage after reconnecting until it continues; after
 that, and on later mode changes, it returns to `01-Death-001`. Rejoining an
 unstarted Player ID opens `01-Fish-001`. Starting a new game resets all runs

@@ -354,8 +354,21 @@
       restoreCombatState(response.combat);
       window.SugarCube.State.variables.currentFood = response.currentFood ?? null;
       activeModeId = response.mode?.id || 'character-selection';
-      window.SugarCube.Engine.play(response.passage);
+      window.SugarCube.State.variables.newLifeNextPassage = response.passage;
+      window.SugarCube.Engine.play('01-Fish-New-Life');
     });
+  };
+
+  // Continue a generated-name retry into the mode passage selected by the server.
+  const continueNewLife = () => {
+    const variables = window.SugarCube?.State?.variables;
+    const passage = variables?.newLifeNextPassage;
+    if (typeof passage !== 'string' || passage === '') {
+      showPlayerActionError('Unable to continue. Please reconnect to the game.');
+      return;
+    }
+    variables.newLifeNextPassage = null;
+    window.SugarCube.Engine.play(passage);
   };
 
   const resolveFood = (action) => {
@@ -633,7 +646,15 @@
   // Delegate submit handling so the form continues to work after SugarCube redraws passages.
   document.addEventListener('submit', (event) => {
     const form = event.target;
-    if (!(form instanceof HTMLFormElement) || form.id !== 'game-join-form') return;
+    if (!(form instanceof HTMLFormElement)) return;
+
+    if (form.id === 'player-name-form') {
+      event.preventDefault();
+      startRun(window.SugarCube?.State?.variables?.name);
+      return;
+    }
+
+    if (form.id !== 'game-join-form') return;
 
     event.preventDefault();
     const playerId = form.elements.namedItem('playerId')?.value;
@@ -654,6 +675,7 @@
     syncPlayerVariables,
     startRun,
     beginNewRun,
+    continueNewLife,
     resolveFood,
     chooseCombatAction,
     continueCombat,

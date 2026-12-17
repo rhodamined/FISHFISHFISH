@@ -42,3 +42,7 @@
   visibility: visible;
   transition-delay: 0s;
 }
+
+#passages .passage .inside-thoughts {
+  color:aqua;
+}

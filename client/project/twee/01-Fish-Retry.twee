@@ -1,0 +1,17 @@
+:: 01-Fish-New-Life
+<<set $status to "welcome">>\
+<<include "00-Your-Stats">>
+Keep going.
+
+---
+<<set _printedRun to false>>\
+<<for _i = $runHistory.length - 2; _i >= 0; _i-->>\
+<<set _run to $runHistory[_i]>>\
+<<if _run.name is not "">>\
+<<if _printedRun>><<print "\n---\n">><</if>>\
+<<print _run.name + ": ">>\
+<<for _foodIndex = 0; _foodIndex < _run.foodsEaten.length; _foodIndex++>><<print _run.foodsEaten[_foodIndex].name>><<if _foodIndex < _run.foodsEaten.length - 1>>, <</if>><</for>>
+<<set _printedRun to true>>\
+<</if>>\
+<</for>>\
+

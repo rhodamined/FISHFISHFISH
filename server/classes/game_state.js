@@ -163,6 +163,7 @@ class GameState {
     ]));
     for (const player of this.players.values()) {
       player.variables.mutation = player.lifeState.mutation;
+      this.syncPlayerName(player);
       this.syncPlayerSize(player);
       if (player.lifeState.currentRunIndex !== null && !player.lifeState.alive) {
         player.variables.strength = 0;
@@ -1057,6 +1058,13 @@ class GameState {
       || (!state.alive && state.pendingFood)) {
       throw new Error('Saved player life state has an invalid current run.');
     }
+    if (currentRunIndex > 0 && runs[currentRunIndex].name === '') {
+      const originalName = runs[0].name;
+      if (!originalName) {
+        throw new Error('Saved retry run is missing its original fish name.');
+      }
+      runs[currentRunIndex].name = `${originalName} ${currentRunIndex + 1}`;
+    }
 
     let pendingFood = null;
     if (state.pendingFood) {
@@ -1128,6 +1136,7 @@ class GameState {
     player.variables = this.normalizePlayerVariables(snapshot.variables);
     player.lifeState = this.normalizePlayerLifeState(snapshot.lifeState, player.variables);
     player.variables.mutation = player.lifeState.mutation;
+    this.syncPlayerName(player);
     this.syncPlayerSize(player);
     return true;
   }
@@ -1135,15 +1144,18 @@ class GameState {
   startPlayerRun(playerId, name) {
     playerId = this.findPlayerId(playerId);
     if (!playerId) return { ok: false, error: 'not_joined' };
-    if (typeof name !== 'string' || name.trim() === '' || name.trim().length > 8) {
-      return { ok: false, error: 'invalid_name' };
-    }
 
     const player = this.players.get(playerId);
     if (player.lifeState.alive) return { ok: false, error: 'run_already_active' };
 
     const previousState = this.getPlayerRunSnapshot(playerId);
-    const normalizedName = name.trim();
+    const normalizedName = player.lifeState.runs.length === 0
+      ? typeof name === 'string' ? name.trim() : ''
+      : `${player.lifeState.runs[0].name} ${player.lifeState.runs.length + 1}`;
+    if (normalizedName === '' || (player.lifeState.runs.length === 0
+      && normalizedName.length > 8)) {
+      return { ok: false, error: 'invalid_name' };
+    }
     player.lifeState.runs.push({ name: normalizedName, foodsEaten: [] });
     player.lifeState.currentRunIndex = player.lifeState.runs.length - 1;
     player.lifeState.alive = true;
@@ -1164,13 +1176,19 @@ class GameState {
     if (player.lifeState.alive) return { ok: false, error: 'run_already_active' };
 
     const previousState = this.getPlayerRunSnapshot(playerId);
-    player.lifeState.runs.push({ name: '', foodsEaten: [] });
+    const runName = player.lifeState.runs.length === 0
+      ? ''
+      : `${player.lifeState.runs[0].name} ${player.lifeState.runs.length + 1}`;
+    if (player.lifeState.runs.length > 0 && !player.lifeState.runs[0].name) {
+      return { ok: false, error: 'initial_name_required' };
+    }
+    player.lifeState.runs.push({ name: runName, foodsEaten: [] });
     player.lifeState.currentRunIndex = player.lifeState.runs.length - 1;
     player.lifeState.alive = true;
     player.lifeState.pendingFood = null;
     player.variables = {
       ...DEFAULT_PLAYER_VARIABLES,
-      name: '',
+      name: runName,
       mutation: player.lifeState.mutation,
     };
     return { ok: true, previousState };
@@ -1186,6 +1204,9 @@ class GameState {
     const player = this.players.get(playerId);
     if (!player.lifeState.alive || player.lifeState.currentRunIndex === null) {
       return { ok: false, error: 'run_not_active' };
+    }
+    if (player.lifeState.currentRunIndex !== 0) {
+      return { ok: false, error: 'run_name_already_set' };
     }
     const run = player.lifeState.runs[player.lifeState.currentRunIndex];
     if (run.name !== '') return { ok: false, error: 'run_name_already_set' };
@@ -1311,6 +1332,14 @@ class GameState {
     player.variables.size = this.getPlayerSize(player);
   }
 
+  syncPlayerName(player) {
+    // Once a run exists, its persisted name is authoritative over client variables.
+    const currentRunIndex = player.lifeState.currentRunIndex;
+    if (currentRunIndex !== null) {
+      player.variables.name = player.lifeState.runs[currentRunIndex].name;
+    }
+  }
+
   normalizePlayerVariables(variables) {
     if (variables === undefined || variables === null) {
       return { ...DEFAULT_PLAYER_VARIABLES };
@@ -1348,6 +1377,7 @@ class GameState {
 
     const previousVariables = { ...player.variables };
     player.variables = this.normalizePlayerVariables(variables);
+    this.syncPlayerName(player);
     player.variables.mutation = player.lifeState.mutation;
     this.syncPlayerSize(player);
     if (player.lifeState.currentRunIndex !== null && !player.lifeState.alive) {
@@ -1367,6 +1397,7 @@ class GameState {
 
     player.variables = this.normalizePlayerVariables(variables);
     player.variables.mutation = player.lifeState.mutation;
+    this.syncPlayerName(player);
     this.syncPlayerSize(player);
     return true;
   }

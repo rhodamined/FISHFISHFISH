@@ -407,8 +407,9 @@ test('resolves food on the server, routes death, and keeps dead players out of n
     response = result;
   });
   assert.equal(response.ok, true);
-  assert.equal(response.passage, '01-Fish-001');
-  assert.equal(response.lifecycle.needsName, true);
+  assert.equal(response.passage, '03-Food-001');
+  assert.equal(response.lifecycle.needsName, false);
+  assert.equal(response.variables.name, 'Fin 2');
   assert.equal(response.variables.strength, playerVariableDefaults.strength);
   assert.equal(gameState.getDashboardState().players[0].dead, undefined);
   assert.ok(broadcasts.some(({ room, event, payload }) => (
@@ -417,12 +418,7 @@ test('resolves food on the server, routes death, and keeps dead players out of n
       && payload.players[0].dead === undefined
   )));
 
-  await reconnect.handlers.get('player:run:start')({ name: 'Newfin' }, (result) => {
-    response = result;
-  });
-  assert.equal(response.passage, '03-Food-001');
   assert.equal(response.currentFood.name, 'Sharp Kelp');
-  assert.equal(response.lifecycle.needsName, false);
   assert.equal(gameState.getDashboardState().players[0].dead, undefined);
 });
 

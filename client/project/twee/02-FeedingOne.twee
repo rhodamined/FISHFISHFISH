@@ -17,8 +17,7 @@ Is this food?
 <<set _str to Math.abs($currentFood.strengthModifier)>>\
 <<set _spd to Math.abs($currentFood.speedModifier)>>\
 
-You ate the $currentFood.name. $currentFood.flavorText.
-
+You ate the $currentFood.name. \
 <<if $currentFood.strengthModifier < 0>>\
   You lost _str strength.\
   <<elseif $currentFood.strengthModifier > 0>>\
@@ -30,13 +29,14 @@ You ate the $currentFood.name. $currentFood.flavorText.
   You gained _spd speed.\
 <</if>>
 
+<div class="inside-thoughts">//$currentFood.flavorText//</div>
 /* Mutation modifier: $currentFood.mutationModifier */
 
 <<include "00-Eaten-Fish">>
 
 :: 02-Did-Not-Eat
 <<include "00-Your-Stats">>
-You did not eat the $currentFood.name. 
+You did not eat the $currentFood.name. You lost 1 strength.
 
 You are so hungry.
 

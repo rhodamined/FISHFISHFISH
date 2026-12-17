@@ -122,8 +122,11 @@ current role choice, waiting, stat-check, outcome, or death passage.
 ## Player runs and death
 
 Each Player ID owns persistent mutation and an ordered history of fish runs.
-Each run stores its fish name and ordered food records (`name`, `sizeGain`)
-eaten during that run. New runs reset strength and speed to their shared
+The fish name is chosen once during Character Selection. Later runs use the
+original name followed by their one-based run number (`Bob 2`, `Bob 3`, etc.);
+the server assigns these names and ignores later client attempts to change
+them. Each run stores its fish name and ordered food records (`name`,
+`sizeGain`) eaten during that run. New runs reset strength and speed to their shared
 defaults and fish size to `1`, matching the contract in
 `shared/player-variables.js` and SugarCube `StoryInit` in
 `client/project/twee/00-Start.twee`; preserve mutation and start with an empty
@@ -142,9 +145,11 @@ renders them newest-first as `fish name: food, food`, with runs separated by a
 newline, `---`, and another newline. If a run has no foods eaten, its food
 list is blank after the colon. An in-progress run is omitted until it has a
 name, and the server rejects food decisions for unnamed runs. Starting over
-creates a new run for the same Player ID. A new run in Feeding 1 or Feeding 2
-uses the current shared mode without resetting its progress; in Feeding 2,
-only that player's encountered-food pool resets. A new run in Combat 1 is
+creates a generated-name run for the same Player ID. The client presents the
+assigned name in `01-Fish-New-Life`, then continues into the active mode. A new
+run in Feeding 1 or Feeding 2 uses the current shared mode without resetting
+its progress; in Feeding 2, only that player's encountered-food pool resets.
+A new run in Combat 1 is
 eligible for a later pairing and receives a Feeding 2 offer when one is
 available and the player is not currently assigned to combat. A dead prey
 reconnects to its combat result passage until it continues; it then returns to

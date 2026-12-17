@@ -179,6 +179,7 @@ test('tracks death, structured run history, and persistent mutation', () => {
     mutation: 999,
     status: 'alive',
   });
+  assert.equal(gameState.getPlayerVariables('FISH1').name, 'Ada');
   assert.equal(gameState.getPlayerVariables('FISH1').mutation, 2);
   assert.equal(gameState.getPlayerVariables('FISH1').strength, 0);
   assert.equal(gameState.getPlayerVariables('FISH1').status, 'dead');
@@ -188,6 +189,7 @@ test('tracks death, structured run history, and persistent mutation', () => {
   gameState.setMode('feeding-2');
   const secondRun = gameState.startPlayerRun('FISH1', 'Bubbles');
   assert.equal(secondRun.ok, true);
+  assert.equal(gameState.getPlayerVariables('FISH1').name, 'Ada 2');
   assert.equal(gameState.getDashboardState().players[0].dead, undefined);
   gameState.resetPlayerFeedingTwoEncountered('FISH1');
   const offer = gameState.offerFeedingTwoFood('FISH1');
@@ -203,7 +205,7 @@ test('tracks death, structured run history, and persistent mutation', () => {
       { name: 'Clam', sizeGain: 1 },
       { name: 'Puffer', sizeGain: 1 },
     ] },
-    { name: 'Bubbles', foodsEaten: [] },
+    { name: 'Ada 2', foodsEaten: [] },
   ]);
 
   const savedState = gameState.getPersistentState();
@@ -215,7 +217,7 @@ test('tracks death, structured run history, and persistent mutation', () => {
       { name: 'Clam', sizeGain: 1 },
       { name: 'Puffer', sizeGain: 1 },
     ] },
-    { name: 'Bubbles', foodsEaten: [] },
+    { name: 'Ada 2', foodsEaten: [] },
   ]);
   assert.equal(restored.getPlayerVariables('FISH1').mutation, 2);
   assert.equal(restored.isPlayerAlive('FISH1'), true);
@@ -461,6 +463,7 @@ test('resets Feeding 2 encountered foods when a player starts another run', () =
   assert.equal(gameState.isPlayerAlive('FISH1'), false);
 
   gameState.startPlayerRun('FISH1', 'Second');
+  assert.equal(gameState.getPlayerVariables('FISH1').name, 'First 2');
   gameState.resetPlayerFeedingTwoEncountered('FISH1');
   const secondOffer = gameState.offerFeedingTwoFood('FISH1');
   assert.deepEqual(secondOffer, firstOffer);
@@ -965,6 +968,27 @@ test('persists and restores initialized player variables', () => {
     status: 'joined',
     connectionStatus: 'disconnected',
   });
+});
+
+test('migrates an unnamed retry to the next generated name when restoring a save', () => {
+  const gameState = new GameState();
+  gameState.startNewGame(['FISH1']);
+  gameState.startPlayerRun('FISH1', 'Bob');
+  const savedState = gameState.getPersistentState();
+  const savedPlayer = savedState.players[0];
+  savedPlayer.lifeState.runs.push({ name: '', foodsEaten: [] });
+  savedPlayer.lifeState.currentRunIndex = 1;
+  savedPlayer.lifeState.alive = true;
+  savedPlayer.variables.name = '';
+  savedPlayer.variables.strength = playerVariableDefaults.strength;
+  savedPlayer.variables.status = 'welcome';
+
+  const restored = new GameState();
+  restored.restorePersistentState(savedState);
+
+  assert.equal(restored.getPlayerLifecycle('FISH1').needsName, false);
+  assert.equal(restored.getPlayerVariables('FISH1').name, 'Bob 2');
+  assert.equal(restored.getPlayerLifecycle('FISH1').runs[1].name, 'Bob 2');
 });
 
 test('disconnecting retains the claim and stale socket disconnects do not override reconnects', () => {
