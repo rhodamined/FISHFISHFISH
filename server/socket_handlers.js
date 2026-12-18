@@ -896,6 +896,9 @@ function registerSocketHandlers(
           feedingTwoFoodDatabase: gameState.normalizeFoodDatabase(
             sheetData?.feedingTwoFoodDatabase,
           ),
+          fishPartsDatabase: gameState.normalizeFishPartsDatabase(
+            sheetData?.fishPartsDatabase,
+          ),
         };
       } catch (error) {
         console.error(`[Game ${gameState.gameID}] Unable to reload game data from Google Sheets.`, error);
@@ -915,6 +918,7 @@ function registerSocketHandlers(
           refreshedGameData.players,
           refreshedGameData.foodDatabase,
           refreshedGameData.feedingTwoFoodDatabase,
+          refreshedGameData.fishPartsDatabase,
         );
         const state = gameState.getDashboardState();
         await saveGameState(gameState.getPersistentState());
@@ -931,7 +935,7 @@ function registerSocketHandlers(
         });
         io.to('dashboard:admins').emit('dashboard:mode-state', gameState.getModeState());
         io.to('dashboard:admins').emit('dashboard:state', state);
-        console.info(`[Google Sheets] Sync successful for game ${state.gameID}: loaded ${state.players.length} player IDs, ${refreshedGameData.foodDatabase.length} Feeding 1 foods, and ${refreshedGameData.feedingTwoFoodDatabase.length} Feeding 2 foods.`);
+        console.info(`[Google Sheets] Sync successful for game ${state.gameID}: loaded ${state.players.length} player IDs, ${refreshedGameData.fishPartsDatabase.length} fish parts, ${refreshedGameData.foodDatabase.length} Feeding 1 foods, and ${refreshedGameData.feedingTwoFoodDatabase.length} Feeding 2 foods.`);
         console.info(`[Game ${state.gameID}] New game started with ${state.players.length} player IDs.`);
         acknowledge({ ok: true, state });
       } catch (error) {

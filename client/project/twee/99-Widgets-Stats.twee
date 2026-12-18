@@ -86,3 +86,17 @@
 <</if>>\
 <</widget>>
 
+<<widget "part_diff">>\
+<<if $lastActionResult && $lastActionResult.partChanges>>\
+<<for _partDiffIndex = 0; _partDiffIndex < $lastActionResult.partChanges.length; _partDiffIndex++>>\
+  <<set _partDiff to $lastActionResult.partChanges[_partDiffIndex]>>\
+  <<if _partDiff.part is _args[0]>>\
+    <<if _partDiff.delta < 0>>\
+      @@.red;(_partDiff.delta)@@\
+    <<elseif _partDiff.delta > 0>>\
+      @@.green;(+_partDiff.delta)@@\
+    <</if>>\
+  <</if>>\
+<</for>>\
+<</if>>\
+<</widget>>

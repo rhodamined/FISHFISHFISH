@@ -9,6 +9,7 @@ const PLAYER_CARD_STATES = new Set(['available', 'welcome']);
 class GameState {
   constructor() {
     this.players = new Map();
+    this.fishPartsDatabase = [];
     this.foodDatabase = [];
     this.feedingTwoFoodDatabase = [];
     this.currentFood = null;
@@ -26,11 +27,18 @@ class GameState {
   }
 
   // Start a game only after validating its full player-ID list.
-  startNewGame(players, foodDatabase = [], feedingTwoFoodDatabase = foodDatabase) {
+  startNewGame(
+    players,
+    foodDatabase = [],
+    feedingTwoFoodDatabase = foodDatabase,
+    fishPartsDatabase = [],
+  ) {
     const normalizedPlayers = this.normalizePlayers(players);
     const normalizedFoodDatabase = this.normalizeFoodDatabase(foodDatabase);
     const normalizedFeedingTwoFoodDatabase = this.normalizeFoodDatabase(feedingTwoFoodDatabase);
+    const normalizedFishPartsDatabase = this.normalizeFishPartsDatabase(fishPartsDatabase);
     const gameID = this.createGameID();
+    this.fishPartsDatabase = normalizedFishPartsDatabase;
     this.players = new Map(normalizedPlayers.map(({ playerId, color }) => [
       playerId,
       {
@@ -67,6 +75,9 @@ class GameState {
       throw new Error('Saved game state must contain at least one Player ID.');
     }
 
+    const normalizedFishPartsDatabase = this.normalizeFishPartsDatabase(
+      state.fishPartsDatabase ?? [],
+    );
     const normalizedPlayers = this.normalizePlayers(state.players.map((player, index) => {
       if (!player || typeof player !== 'object' || Array.isArray(player)) {
         throw new Error(`Saved player ${index + 1} must be an object.`);
@@ -83,7 +94,7 @@ class GameState {
       }
       try {
         const variables = this.normalizePlayerVariables(player.variables);
-        this.normalizePlayerLifeState(player.lifeState, variables);
+        this.normalizePlayerLifeState(player.lifeState, variables, normalizedFishPartsDatabase);
       } catch (error) {
         throw new Error(`Saved player ${index + 1} has invalid player variables.`, { cause: error });
       }
@@ -156,6 +167,7 @@ class GameState {
         lifeState: this.normalizePlayerLifeState(
           state.players[index].lifeState,
           this.normalizePlayerVariables(state.players[index].variables),
+          normalizedFishPartsDatabase,
         ),
         socketId: null,
         connected: false,
@@ -171,6 +183,7 @@ class GameState {
         player.lifeState.pendingFood = null;
       }
     }
+    this.fishPartsDatabase = normalizedFishPartsDatabase;
     this.foodDatabase = normalizedFoodDatabase;
     this.feedingTwoFoodDatabase = normalizedFeedingTwoFoodDatabase;
     this.currentFood = normalizedCurrentFood;
@@ -188,6 +201,7 @@ class GameState {
     return {
       version: 1,
       gameID: this.gameID,
+      fishPartsDatabase: this.fishPartsDatabase.map((part) => ({ ...part })),
       foodDatabase: this.foodDatabase.map((food) => ({ ...food })),
       feedingTwoFoodDatabase: this.feedingTwoFoodDatabase.map((food) => ({ ...food })),
       currentFood: this.currentFood ? { ...this.currentFood } : null,
@@ -302,8 +316,70 @@ class GameState {
     });
   }
 
+  normalizeFishPartsDatabase(fishPartsDatabase) {
+    if (!Array.isArray(fishPartsDatabase)) {
+      throw new Error('Google Sheets must provide the fish-parts database as a list.');
+    }
+
+    const seenParts = new Set();
+    return fishPartsDatabase.map((entry, index) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        throw new Error(`Fish-parts item ${index + 1} must be an object.`);
+      }
+
+      const {
+        part: partValue,
+        defaultCount,
+        minimumMutationScore,
+        mutationWeight,
+        minChange,
+        maxChange,
+      } = entry;
+      if (typeof partValue !== 'string' || partValue.trim() === '') {
+        throw new Error(`Fish-parts item ${index + 1} must have a non-empty part name.`);
+      }
+      const part = partValue.trim();
+      const partKey = part.toLowerCase();
+      if (seenParts.has(partKey)) {
+        throw new Error(`Fish-parts item ${index + 1} duplicates part "${part}".`);
+      }
+      if (!Number.isSafeInteger(defaultCount) || defaultCount < 0) {
+        throw new Error(`Fish-parts item ${index + 1} must have a non-negative integer default count.`);
+      }
+      if (!Number.isSafeInteger(minimumMutationScore) || minimumMutationScore < 0) {
+        throw new Error(`Fish-parts item ${index + 1} must have a non-negative integer minimum mutation score.`);
+      }
+      if (typeof mutationWeight !== 'number'
+        || !Number.isFinite(mutationWeight)
+        || mutationWeight < 0) {
+        throw new Error(`Fish-parts item ${index + 1} must have a non-negative finite mutation weight.`);
+      }
+      if (!Number.isSafeInteger(minChange)
+        || !Number.isSafeInteger(maxChange)
+        || minChange < 0
+        || maxChange < minChange
+        || maxChange >= 2 ** 48) {
+        throw new Error(`Fish-parts item ${index + 1} must have valid non-negative integer change bounds.`);
+      }
+
+      seenParts.add(partKey);
+      return {
+        part,
+        defaultCount,
+        minimumMutationScore,
+        mutationWeight,
+        minChange,
+        maxChange,
+      };
+    });
+  }
+
   getFoodDatabase() {
     return this.foodDatabase.map((food) => ({ ...food }));
+  }
+
+  getFishPartsDatabase() {
+    return this.fishPartsDatabase.map((part) => ({ ...part }));
   }
 
   getFeedingTwoFoodDatabase() {
@@ -850,6 +926,7 @@ class GameState {
           mutation: 0,
           size: this.getPlayerSize(predator) - predatorSizeBefore,
         },
+        partChanges: [],
       };
       prey.lifeState.lastActionResult = {
         action: 'combat',
@@ -860,6 +937,7 @@ class GameState {
           mutation: 0,
           size: 0,
         },
+        partChanges: [],
       };
     } else {
       for (const player of [predator, prey]) {
@@ -867,6 +945,7 @@ class GameState {
           action: 'combat',
           food: null,
           changes: { strength: 0, speed: 0, mutation: 0, size: 0 },
+          partChanges: [],
         };
       }
     }
@@ -993,6 +1072,7 @@ class GameState {
   createPlayerLifeState() {
     return {
       mutation: 0,
+      parts: this.createFishPartCounts(),
       runs: [],
       currentRunIndex: null,
       alive: false,
@@ -1001,9 +1081,49 @@ class GameState {
     };
   }
 
+  createFishPartCounts(database = this.fishPartsDatabase) {
+    return database.map(({ part, defaultCount }) => ({
+      part,
+      count: defaultCount,
+    }));
+  }
+
+  normalizeFishPartCounts(parts, database = this.fishPartsDatabase) {
+    if (parts === undefined || parts === null) {
+      return this.createFishPartCounts(database);
+    }
+    if (!Array.isArray(parts) || parts.length !== database.length) {
+      throw new Error('Saved fish part counts do not match the fish-parts database.');
+    }
+
+    const countsByPart = new Map();
+    for (const [index, entry] of parts.entries()) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)
+        || typeof entry.part !== 'string'
+        || !Number.isSafeInteger(entry.count)
+        || entry.count < 0) {
+        throw new Error(`Saved fish part count ${index + 1} is invalid.`);
+      }
+      const partKey = entry.part.trim().toLowerCase();
+      if (countsByPart.has(partKey)) {
+        throw new Error(`Saved fish part count duplicates part "${entry.part}".`);
+      }
+      countsByPart.set(partKey, entry.count);
+    }
+
+    return database.map(({ part }) => {
+      const partKey = part.toLowerCase();
+      if (!countsByPart.has(partKey)) {
+        throw new Error(`Saved fish part counts are missing "${part}".`);
+      }
+      return { part, count: countsByPart.get(partKey) };
+    });
+  }
+
   clonePlayerLifeState(lifeState) {
     return {
       mutation: lifeState.mutation,
+      parts: lifeState.parts.map((part) => ({ ...part })),
       runs: lifeState.runs.map((run) => ({
         name: run.name,
         foodsEaten: run.foodsEaten.map((food) => ({ ...food })),
@@ -1025,12 +1145,14 @@ class GameState {
             ? { ...lifeState.lastActionResult.food }
             : null,
           changes: { ...lifeState.lastActionResult.changes },
+          partChanges: lifeState.lastActionResult.partChanges
+            .map((partChange) => ({ ...partChange })),
         }
         : null,
     };
   }
 
-  normalizePlayerLifeState(state, variables) {
+  normalizePlayerLifeState(state, variables, fishPartsDatabase = this.fishPartsDatabase) {
     if (state === undefined || state === null) {
       if (!Number.isInteger(variables.mutation)) {
         throw new Error('Saved player mutation is invalid.');
@@ -1041,6 +1163,7 @@ class GameState {
       const hasSavedRun = hasSavedName;
       return {
         mutation: variables.mutation,
+        parts: this.createFishPartCounts(fishPartsDatabase),
         runs: hasSavedRun
           ? [{
             name: variables.name.trim(),
@@ -1068,6 +1191,24 @@ class GameState {
         }
         : null
     );
+    const actionPartChanges = savedActionResult?.partChanges ?? [];
+    const validActionPartChanges = Array.isArray(actionPartChanges)
+      && actionPartChanges.every((partChange) => (
+        partChange
+        && typeof partChange === 'object'
+        && !Array.isArray(partChange)
+        && typeof partChange.part === 'string'
+        && partChange.part.trim() !== ''
+        && Number.isSafeInteger(partChange.before)
+        && partChange.before >= 0
+        && Number.isSafeInteger(partChange.delta)
+        && Number.isSafeInteger(partChange.after)
+        && partChange.after >= 0
+        && partChange.before + partChange.delta === partChange.after
+      ))
+      && new Set(actionPartChanges.map((partChange) => (
+        partChange.part.trim().toLowerCase()
+      ))).size === actionPartChanges.length;
     if (!Number.isInteger(state.mutation)
       || !Array.isArray(state.runs)
       || typeof state.alive !== 'boolean'
@@ -1093,7 +1234,8 @@ class GameState {
           && typeof savedActionResult.changes === 'object'
           && ['strength', 'speed', 'mutation', 'size'].every((key) => (
             Number.isInteger(savedActionResult.changes[key])
-          ))))) {
+          ))
+          && validActionPartChanges))) {
       throw new Error('Saved player life state is invalid.');
     }
 
@@ -1165,6 +1307,7 @@ class GameState {
 
     return {
       mutation: state.mutation,
+      parts: this.normalizeFishPartCounts(state.parts, fishPartsDatabase),
       runs,
       currentRunIndex,
       alive: state.alive,
@@ -1181,6 +1324,12 @@ class GameState {
             mutation: savedActionResult.changes.mutation,
             size: savedActionResult.changes.size,
           },
+          partChanges: actionPartChanges.map((partChange) => ({
+            part: partChange.part.trim(),
+            before: partChange.before,
+            delta: partChange.delta,
+            after: partChange.after,
+          })),
         }
         : null,
     };
@@ -1211,6 +1360,15 @@ class GameState {
     const lifeState = this.players.get(playerId).lifeState;
     return {
       mutation: lifeState.mutation,
+      parts: lifeState.parts.map((part) => {
+        const configuredPart = this.fishPartsDatabase.find(
+          (entry) => entry.part === part.part,
+        );
+        if (!configuredPart) {
+          throw new Error(`Fish part "${part.part}" is missing from the database.`);
+        }
+        return { ...part, defaultCount: configuredPart.defaultCount };
+      }),
       alive: lifeState.alive,
       hasStartedRun: lifeState.currentRunIndex !== null,
       needsName: lifeState.currentRunIndex !== null
@@ -1234,6 +1392,8 @@ class GameState {
             ? { ...lifeState.lastActionResult.food }
             : null,
           changes: { ...lifeState.lastActionResult.changes },
+          partChanges: lifeState.lastActionResult.partChanges
+            .map((partChange) => ({ ...partChange })),
         }
         : null,
     };
@@ -1272,7 +1432,124 @@ class GameState {
     return true;
   }
 
-  startPlayerRun(playerId, name) {
+  // Resolve one server-owned part mutation when a player enters a retry life.
+  applyPlayerMutation(playerId, random = randomInt) {
+    playerId = this.findPlayerId(playerId);
+    if (!playerId) return { ok: false, error: 'not_joined' };
+    const player = this.players.get(playerId);
+    if (!player.lifeState.alive || player.lifeState.currentRunIndex <= 0) {
+      return { ok: false, error: 'mutation_not_available' };
+    }
+
+    const eligible = this.fishPartsDatabase.filter((part) => (
+      player.lifeState.mutation >= part.minimumMutationScore
+      && part.mutationWeight > 0
+    ));
+    const maxWeight = eligible.reduce(
+      (maximum, part) => Math.max(maximum, part.mutationWeight),
+      0,
+    );
+    const normalizedWeightTotal = eligible.reduce(
+      (total, part) => total + part.mutationWeight / maxWeight,
+      0,
+    );
+    const partChanges = [];
+
+    for (const partRule of eligible) {
+      const probability = (partRule.mutationWeight / maxWeight) / normalizedWeightTotal;
+      const probabilityRoll = random(2 ** 32) / (2 ** 32);
+      if (probabilityRoll >= probability) continue;
+
+      const partCount = player.lifeState.parts.find((part) => part.part === partRule.part);
+      if (!partCount) {
+        throw new Error(`Fish part "${partRule.part}" is missing from player state.`);
+      }
+      const before = partCount.count;
+      const amount = random(partRule.minChange, partRule.maxChange + 1);
+      const signedAmount = random(2) === 0 ? amount : -amount;
+      const after = Math.min(
+        Number.MAX_SAFE_INTEGER,
+        Math.max(0, before + signedAmount),
+      );
+      partCount.count = after;
+      partChanges.push({
+        part: partRule.part,
+        before,
+        delta: after - before,
+        after,
+      });
+    }
+
+    if (player.lifeState.mutation >= 10
+      && !partChanges.some((partChange) => partChange.delta !== 0)) {
+      const changeableParts = eligible.filter((part) => part.maxChange > 0);
+      if (changeableParts.length > 0) {
+        const changeableWeightTotal = changeableParts.reduce(
+          (total, part) => total + part.mutationWeight / maxWeight,
+          0,
+        );
+        const selectionRoll = (
+          random(2 ** 32) / (2 ** 32)
+        ) * changeableWeightTotal;
+        let selectionWeight = 0;
+        let selectedPartRule = changeableParts.at(-1);
+        for (const partRule of changeableParts) {
+          selectionWeight += partRule.mutationWeight / maxWeight;
+          if (selectionRoll < selectionWeight) {
+            selectedPartRule = partRule;
+            break;
+          }
+        }
+
+        const partCount = player.lifeState.parts.find(
+          (part) => part.part === selectedPartRule.part,
+        );
+        if (!partCount) {
+          throw new Error(`Fish part "${selectedPartRule.part}" is missing from player state.`);
+        }
+        const before = partCount.count;
+        const amount = random(
+          Math.max(1, selectedPartRule.minChange),
+          selectedPartRule.maxChange + 1,
+        );
+        const direction = before === 0
+          ? 1
+          : before === Number.MAX_SAFE_INTEGER
+            ? -1
+            : random(2) === 0 ? 1 : -1;
+        const after = Math.min(
+          Number.MAX_SAFE_INTEGER,
+          Math.max(0, before + (direction * amount)),
+        );
+        partCount.count = after;
+
+        const existingChange = partChanges.find(
+          (partChange) => partChange.part === selectedPartRule.part,
+        );
+        if (existingChange) {
+          existingChange.delta = after - existingChange.before;
+          existingChange.after = after;
+        } else {
+          partChanges.push({
+            part: selectedPartRule.part,
+            before,
+            delta: after - before,
+            after,
+          });
+        }
+      }
+    }
+
+    player.lifeState.lastActionResult = {
+      action: 'mutation',
+      food: null,
+      changes: { strength: 0, speed: 0, mutation: 0, size: 0 },
+      partChanges,
+    };
+    return { ok: true, partChanges };
+  }
+
+  startPlayerRun(playerId, name, random = randomInt) {
     playerId = this.findPlayerId(playerId);
     if (!playerId) return { ok: false, error: 'not_joined' };
 
@@ -1280,7 +1557,8 @@ class GameState {
     if (player.lifeState.alive) return { ok: false, error: 'run_already_active' };
 
     const previousState = this.getPlayerRunSnapshot(playerId);
-    const normalizedName = player.lifeState.runs.length === 0
+    const isRetry = player.lifeState.runs.length > 0;
+    const normalizedName = !isRetry
       ? typeof name === 'string' ? name.trim() : ''
       : `${player.lifeState.runs[0].name} ${player.lifeState.runs.length + 1}`;
     if (normalizedName === '' || (player.lifeState.runs.length === 0
@@ -1302,10 +1580,11 @@ class GameState {
       name: normalizedName,
       mutation: player.lifeState.mutation,
     };
+    if (isRetry) this.applyPlayerMutation(playerId, random);
     return { ok: true, previousState };
   }
 
-  preparePlayerRun(playerId) {
+  preparePlayerRun(playerId, random = randomInt) {
     playerId = this.findPlayerId(playerId);
     if (!playerId) return { ok: false, error: 'not_joined' };
 
@@ -1313,6 +1592,7 @@ class GameState {
     if (player.lifeState.alive) return { ok: false, error: 'run_already_active' };
 
     const previousState = this.getPlayerRunSnapshot(playerId);
+    const isRetry = player.lifeState.runs.length > 0;
     const runName = player.lifeState.runs.length === 0
       ? ''
       : `${player.lifeState.runs[0].name} ${player.lifeState.runs.length + 1}`;
@@ -1334,6 +1614,7 @@ class GameState {
       name: runName,
       mutation: player.lifeState.mutation,
     };
+    if (isRetry) this.applyPlayerMutation(playerId, random);
     return { ok: true, previousState };
   }
 
@@ -1451,6 +1732,7 @@ class GameState {
         mutation: player.lifeState.mutation - previousVariables.mutation,
         size: player.variables.size - sizeBeforeAction,
       },
+      partChanges: [],
     };
 
     const isDead = !player.lifeState.alive;

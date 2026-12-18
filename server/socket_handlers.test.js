@@ -435,6 +435,83 @@ test('resolves food on the server, routes death, and keeps dead players out of n
   assert.equal(gameState.getDashboardState().players[0].dead, undefined);
 });
 
+test('persists retry mutations before acknowledgement and rolls them back on save failure', async () => {
+  let onConnection;
+  const io = {
+    on: (_event, handler) => { onConnection = handler; },
+    to: () => ({ emit: () => {} }),
+  };
+  const GameState = require('./classes/game_state');
+  const gameState = new GameState();
+  const food = {
+    name: 'Puffer',
+    foodSize: 1,
+    speedModifier: 0,
+    strengthModifier: -20,
+    mutationModifier: 0,
+    flavorText: '',
+  };
+  gameState.startNewGame(['FISH1'], [food], [food], [{
+    part: 'fin',
+    defaultCount: 1,
+    minimumMutationScore: 0,
+    mutationWeight: 1,
+    minChange: 1,
+    maxChange: 1,
+  }]);
+  const player = new TestSocket();
+  let failNextSave = false;
+  registerHandlers(io, gameState, undefined, async () => {
+    if (failNextSave) {
+      failNextSave = false;
+      throw new Error('disk unavailable');
+    }
+  });
+  onConnection(player);
+
+  let response;
+  await player.handlers.get('game:join')({ playerId: 'FISH1' }, (result) => {
+    response = result;
+  });
+  await player.handlers.get('player:run:start')({ name: 'Fin' }, (result) => {
+    response = result;
+  });
+  gameState.setMode('feeding-1');
+  const offeredFood = gameState.chooseFoodForFeeding();
+  gameState.setPlayerPendingFood('FISH1', 'feeding-1', offeredFood);
+  await player.handlers.get('player:food:resolve')({
+    action: 'eat',
+    food: offeredFood,
+  }, (result) => {
+    response = result;
+  });
+  assert.equal(response.dead, true);
+
+  const stateBeforeRetry = gameState.getPersistentState();
+  failNextSave = true;
+  await player.handlers.get('player:run:prepare')((result) => {
+    response = result;
+  });
+  assert.deepEqual(response, { ok: false, error: 'state_save_failed' });
+  assert.deepEqual(gameState.getPersistentState(), stateBeforeRetry);
+
+  await player.handlers.get('player:run:prepare')((result) => {
+    response = result;
+  });
+  assert.equal(response.ok, true);
+  assert.equal(response.lifecycle.lastActionResult.action, 'mutation');
+  assert.deepEqual(response.lifecycle.lastActionResult.partChanges, [{
+    part: 'fin',
+    before: 1,
+    delta: response.lifecycle.parts[0].count - 1,
+    after: response.lifecycle.parts[0].count,
+  }]);
+  assert.deepEqual(
+    response.lifecycle.parts.map(({ part, count }) => ({ part, count })),
+    gameState.getPersistentState().players[0].lifeState.parts,
+  );
+});
+
 test('only the joined player can persist and broadcast initialized variables', async () => {
   let onConnection;
   const broadcasts = [];
@@ -1284,9 +1361,18 @@ test('authenticated new-game resets claims and notifies players', async () => {
     ...refreshedFood[0],
     name: 'Pearl',
   }];
+  const refreshedFishParts = [{
+    part: 'fin',
+    defaultCount: 2,
+    minimumMutationScore: 3,
+    mutationWeight: 1,
+    minChange: 1,
+    maxChange: 2,
+  }];
   const savedStates = [];
   registerHandlers(io, gameState, async () => ({
     players: refreshedPlayers,
+    fishPartsDatabase: refreshedFishParts,
     foodDatabase: refreshedFood,
     feedingTwoFoodDatabase: refreshedFeedingTwoFood,
   }), async (state) => {
@@ -1315,6 +1401,8 @@ test('authenticated new-game resets claims and notifies players', async () => {
   assert.equal(savedStates[0].players[0].cardState, 'welcome');
   assert.equal(savedStates.at(-1).players[0].cardState, 'available');
   assert.deepEqual(savedStates.at(-1).feedingTwoFoodDatabase, refreshedFeedingTwoFood);
+  assert.deepEqual(savedStates.at(-1).fishPartsDatabase, refreshedFishParts);
+  assert.deepEqual(savedStates.at(-1).players[0].lifeState.parts, [{ part: 'fin', count: 2 }]);
   assert.deepEqual(savedStates.at(-1).players[0].variables, {
     name: 'nobody',
     strength: playerVariableDefaults.strength,
@@ -1349,6 +1437,7 @@ test('does not replace the active game when saving a new game fails', async () =
     gameState,
     async () => ({
       players: ['NEW1'],
+      fishPartsDatabase: [],
       foodDatabase: [],
       feedingTwoFoodDatabase: [],
     }),

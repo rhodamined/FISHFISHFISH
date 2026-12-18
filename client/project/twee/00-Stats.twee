@@ -12,6 +12,14 @@ Size: $size <<size_diff>>
 /* Status: $status */\
 ---------------------------
 
+:: 00-Your-Parts
+<<for _i = 0; _i < $fishParts.length; _i++>>\
+  <<set _part to $fishParts[_i]>>\
+  <<if _part.defaultCount > 0 || _part.count > 0>>\
+    ... <<print _part.count>> <<print _part.part>><<part_diff _part.part>>
+  <</if>>\
+<</for>>
+
 :: 00-Eaten-Fish
 <<line_wave>>
 <<if $runHistory.length > 0>>\

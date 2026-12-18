@@ -61,7 +61,7 @@ async function startServer() {
     let migratedSavedState = false;
     if (!Array.isArray(savedState.foodDatabase)
       || !Array.isArray(savedState.feedingTwoFoodDatabase)) {
-      const gameData = await readGameDataFromGSheet();
+      const gameData = await readGameDataFromGSheet({ includeFishParts: false });
       if (!Array.isArray(savedState.foodDatabase)) {
         savedState.foodDatabase = gameData.foodDatabase;
       }
@@ -82,9 +82,10 @@ async function startServer() {
       gameData.players,
       gameData.foodDatabase,
       gameData.feedingTwoFoodDatabase,
+      gameData.fishPartsDatabase,
     );
     await stateStore.save(gameState.getPersistentState());
-    console.info(`[Google Sheets] Sync successful for game ${gameState.gameID}: loaded ${gameData.players.length} player IDs, ${gameData.foodDatabase.length} Feeding 1 foods, and ${gameData.feedingTwoFoodDatabase.length} Feeding 2 foods.`);
+    console.info(`[Google Sheets] Sync successful for game ${gameState.gameID}: loaded ${gameData.players.length} player IDs, ${gameData.fishPartsDatabase.length} fish parts, ${gameData.foodDatabase.length} Feeding 1 foods, and ${gameData.feedingTwoFoodDatabase.length} Feeding 2 foods.`);
   }
   registerSocketHandlers(
     io,

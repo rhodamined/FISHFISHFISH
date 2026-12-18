@@ -13,6 +13,7 @@ FISHFISHFISH
 <<set $mutation to 0>>
 <<set $status to "welcome">>
 <<set $currentFood to null>>
+<<set $fishParts to []>>
 <<set $lastActionResult to null>>
 <<set $deathCause to null>>
 <<set $runHistory to []>>
@@ -52,6 +53,9 @@ Enter code to join!
 <<set $status to "welcome">>\
 You're a little baby fish.
 So new to the world.
+
+Look at you, with your
+<<include "00-Your-Parts">>
 
 <form id="player-name-form">\
   <label for="player-name">What's your name?</label>

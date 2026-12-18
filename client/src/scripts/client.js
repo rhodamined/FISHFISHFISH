@@ -98,6 +98,9 @@
     const variables = window.SugarCube?.State?.variables;
     if (!variables) return;
     if (Number.isInteger(lifecycle.mutation)) variables.mutation = lifecycle.mutation;
+    variables.fishParts = Array.isArray(lifecycle.parts)
+      ? lifecycle.parts.map((part) => ({ ...part }))
+      : [];
     variables.deathCause = lifecycle.deathCause ?? null;
     variables.lastActionResult = lifecycle.lastActionResult
       ? {
@@ -106,6 +109,9 @@
           ? { ...lifecycle.lastActionResult.food }
           : null,
         changes: { ...lifecycle.lastActionResult.changes },
+        partChanges: Array.isArray(lifecycle.lastActionResult.partChanges)
+          ? lifecycle.lastActionResult.partChanges.map((partChange) => ({ ...partChange }))
+          : [],
       }
       : null;
     if (Array.isArray(lifecycle.runs)) {

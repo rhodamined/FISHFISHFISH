@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readFoodDatabase } = require('./google_sheets');
+const { readFoodDatabase, readFishPartsDatabase } = require('./google_sheets');
 
 const makeSheet = (rows) => ({
   rowCount: rows.length,
@@ -70,4 +70,59 @@ test('rejects food rows that do not match the worksheet schema', () => {
 test('requires a food worksheet and its header row', () => {
   assert.throws(() => readFoodDatabase(null), /food worksheet at index 2/);
   assert.throws(() => readFoodDatabase(makeSheet([])), /must contain a header row/);
+});
+
+test('reads fish-parts rows, trims names, and skips fully blank rows', () => {
+  const sheet = makeSheet([
+    ['Part', 'Default', 'Minimum Mutation Score', 'Mutation Weight', 'Min Change', 'Max Change'],
+    [' fin ', 2, 5, 1.5, 1, 3],
+    [null, null, null, null, null, null],
+    ['gill', 4, 10, 0, 0, 2],
+  ]);
+
+  assert.deepEqual(readFishPartsDatabase(sheet), [
+    {
+      part: 'fin',
+      defaultCount: 2,
+      minimumMutationScore: 5,
+      mutationWeight: 1.5,
+      minChange: 1,
+      maxChange: 3,
+    },
+    {
+      part: 'gill',
+      defaultCount: 4,
+      minimumMutationScore: 10,
+      mutationWeight: 0,
+      minChange: 0,
+      maxChange: 2,
+    },
+  ]);
+});
+
+test('validates fish-parts worksheet presence, header, and unique part names', () => {
+  assert.throws(() => readFishPartsDatabase(null), /fish-parts worksheet at index 1/);
+  assert.throws(() => readFishPartsDatabase(makeSheet([])), /index 1 must contain a header row/);
+  assert.throws(() => readFishPartsDatabase(makeSheet([
+    ['Part', 'Default', 'Minimum Mutation Score', 'Mutation Weight', 'Min Change', 'Max Change'],
+    ['Fin', 1, 0, 1, 1, 2],
+    [' fin ', 2, 0, 1, 1, 2],
+  ])), /row 3 duplicates part "fin"/);
+});
+
+test('rejects invalid fish-parts counts, thresholds, weights, and change bounds', () => {
+  const headers = ['Part', 'Default', 'Minimum Mutation Score', 'Mutation Weight', 'Min Change', 'Max Change'];
+  for (const invalidRow of [
+    ['Fin', -1, 0, 1, 1, 2],
+    ['Fin', 1, -1, 1, 1, 2],
+    ['Fin', 1, 0, -0.5, 1, 2],
+    ['Fin', 1, 0, Number.NaN, 1, 2],
+    ['Fin', 1, 0, 1, 2, 1],
+    ['Fin', 1, 0, 1, 0, 2 ** 48],
+  ]) {
+    assert.throws(
+      () => readFishPartsDatabase(makeSheet([headers, invalidRow])),
+      /Fish-parts row 2/,
+    );
+  }
 });

@@ -217,9 +217,39 @@ fish not selected into the new encounter.
 | Current food and Feeding 1 progress | Server game state | Current selection, next worksheet-row index, and served rows are persisted; mode entry and food advances are sent to clients. |
 | Feeding 2 database | Google Sheets worksheet index 3, normalized by the server | Sheet `Size` maps to application field `foodSize`; data is loaded at startup and new-game time and persisted separately from Feeding 1. Legacy save records using `size` are normalized to `foodSize`. |
 | Feeding 2 food-size progression and per-player offers/history | Server game state | Persisted across restarts; global progression resets when entering Feeding 2 or starting a new game, and a player's encountered pool also resets at the start of each run. |
+| Fish Parts database | Google Sheets worksheet index 1, normalized by the server | Columns A-F define part, default count, minimum mutation score, mutation weight, and inclusive minimum/maximum change. Loaded for a new game and persisted with it; legacy saved games do not fetch this sheet during food-data upgrades. |
 | Combat encounter, choices, stat checks, and result routing | Server game state | Pair, roles, run identities, choices, outcome, stat snapshot, and each participant's result-passage progress are persisted. A new Feeding time round replaces the encounter. |
 | Player variables | Server game state, synchronized from SugarCube | Defaults and supported keys are defined in `shared/player-variables.js`; values are persisted per player and returned on join/reconnect. Mutation and derived fish `size` are server-owned and cannot be overwritten by client synchronization. Twine's `StoryInit` defaults are tested against this contract. |
-| Player runs, death, mutation, and pending food decision | Server game state | Persisted per Player ID; reset for a new game. The Feeding 2 encountered-food pool resets for that player at each new run. |
+| Player runs, death, mutation, fish-part counts, and pending food decision | Server game state | Persisted per Player ID; reset for a new game. Fish-part counts start at their configured defaults and carry forward across lives. The Feeding 2 encountered-food pool resets for that player at each new run. |
+
+### Fish-part mutation flow
+
+The initial character-selection life starts with each configured part's
+default count and does not roll a mutation. Preparing a retry life through
+`player:run:prepare` applies one server-side mutation before saving and
+returning the new lifecycle. The alternate `player:run:start` retry path uses
+the same resolver; clients cannot submit mutation scores, weights, or part
+counts. Mutation score is the player's accumulated mutation value.
+
+Each part with a minimum mutation score less than or equal to the current
+score and a positive weight is independently checked. Its trigger probability
+is its weight divided by the sum of all eligible weights, so zero or multiple
+parts may change in a single retry. A triggered part rolls an inclusive amount
+from its configured bounds, randomly adds or subtracts it, and clamps the
+resulting count to zero or above. Zero-weight rows never trigger; if there are
+no eligible positive-weight rows, no parts change. Current counts are returned
+as `lifecycle.parts` alongside each part's `defaultCount`. `00-Your-Parts`
+always displays parts whose default count is positive, even when their current
+count is zero; parts whose default count is zero are displayed only when their
+current count is positive. The `part_diff` widget shows a matching non-zero
+`partChanges.delta` beside the count, green for gains and red for losses.
+At mutation scores of 10 or higher, if ordinary rolls produce no actual count
+change, the server forces a non-zero roll on a weighted eligible part with
+`maxChange > 0`, respecting the row's threshold and bounds. If no eligible
+part can change within those rules, the guarantee is skipped. The action
+result includes `partChanges` records with `part`, `before`, `delta`, and
+`after`. Counts and action results are persisted before the retry
+acknowledgement, and a save failure restores the pre-retry snapshot.
 
 Update this catalog whenever a phase transition or server-to-story
 synchronization behavior changes. Update the [Player Card State Catalog](./player-card-state-catalog.md)

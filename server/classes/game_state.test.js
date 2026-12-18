@@ -199,7 +199,7 @@ test('tracks death, structured run history, and persistent mutation', () => {
   const secondRun = gameState.startPlayerRun('FISH1', 'Bubbles');
   assert.equal(secondRun.ok, true);
   assert.equal(gameState.getPlayerVariables('FISH1').name, 'Ada 2');
-  assert.equal(gameState.getPlayerLifecycle('FISH1').lastActionResult, null);
+  assert.equal(gameState.getPlayerLifecycle('FISH1').lastActionResult.action, 'mutation');
   assert.equal(gameState.getDashboardState().players[0].dead, undefined);
   gameState.resetPlayerFeedingTwoEncountered('FISH1');
   const offer = gameState.offerFeedingTwoFood('FISH1');
@@ -1092,6 +1092,223 @@ test('migrates an unnamed retry to the next generated name when restoring a save
   assert.equal(restored.getPlayerLifecycle('FISH1').needsName, false);
   assert.equal(restored.getPlayerVariables('FISH1').name, 'Bob 2');
   assert.equal(restored.getPlayerLifecycle('FISH1').runs[1].name, 'Bob 2');
+});
+
+test('initializes fish parts and applies eligible weighted mutations on a prepared retry', () => {
+  const gameState = new GameState();
+  const food = {
+    name: 'Mutagenic Kelp',
+    foodSize: 1,
+    speedModifier: 0,
+    strengthModifier: -20,
+    mutationModifier: 2,
+    flavorText: '',
+  };
+  const partsDatabase = [
+    {
+      part: 'fin',
+      defaultCount: 1,
+      minimumMutationScore: 2,
+      mutationWeight: 2,
+      minChange: 2,
+      maxChange: 2,
+    },
+    {
+      part: 'scale',
+      defaultCount: 0,
+      minimumMutationScore: 2,
+      mutationWeight: 1,
+      minChange: 1,
+      maxChange: 1,
+    },
+    {
+      part: 'gill',
+      defaultCount: 4,
+      minimumMutationScore: 0,
+      mutationWeight: 0,
+      minChange: 1,
+      maxChange: 1,
+    },
+  ];
+  gameState.startNewGame(['FISH1'], [food], [food], partsDatabase);
+  assert.deepEqual(gameState.getPlayerLifecycle('FISH1').parts, [
+    { part: 'fin', count: 1, defaultCount: 1 },
+    { part: 'scale', count: 0, defaultCount: 0 },
+    { part: 'gill', count: 4, defaultCount: 4 },
+  ]);
+  gameState.claimPlayerId('FISH1');
+  assert.equal(gameState.startPlayerRun('FISH1', 'Fin').ok, true);
+
+  gameState.setMode('feeding-1');
+  const offeredFood = gameState.chooseFoodForFeeding();
+  gameState.setPlayerPendingFood('FISH1', 'feeding-1', offeredFood);
+  assert.equal(gameState.resolvePlayerFood('FISH1', 'eat', offeredFood).dead, true);
+  assert.equal(gameState.getPlayerLifecycle('FISH1').mutation, 2);
+
+  let probabilityRollCount = 0;
+  const controlledRandom = (...args) => {
+    if (args.length === 1 && args[0] === 2 ** 32) {
+      probabilityRollCount += 1;
+      return probabilityRollCount === 1 ? 0 : (2 ** 32) - 1;
+    }
+    if (args.length === 2) return args[0];
+    if (args.length === 1 && args[0] === 2) return 1;
+    throw new Error(`Unexpected random bounds: ${args.join(', ')}`);
+  };
+  const prepared = gameState.preparePlayerRun('FISH1', controlledRandom);
+
+  assert.equal(prepared.ok, true);
+  assert.equal(probabilityRollCount, 2);
+  assert.deepEqual(gameState.getPlayerLifecycle('FISH1').parts, [
+    { part: 'fin', count: 0, defaultCount: 1 },
+    { part: 'scale', count: 0, defaultCount: 0 },
+    { part: 'gill', count: 4, defaultCount: 4 },
+  ]);
+  assert.deepEqual(gameState.getPlayerLifecycle('FISH1').lastActionResult, {
+    action: 'mutation',
+    food: null,
+    changes: { strength: 0, speed: 0, mutation: 0, size: 0 },
+    partChanges: [{ part: 'fin', before: 1, delta: -1, after: 0 }],
+  });
+
+  const savedState = gameState.getPersistentState();
+  const restored = new GameState();
+  restored.restorePersistentState(savedState);
+  assert.deepEqual(restored.getFishPartsDatabase(), partsDatabase);
+  assert.deepEqual(restored.getPlayerLifecycle('FISH1').parts, [
+    { part: 'fin', count: 0, defaultCount: 1 },
+    { part: 'scale', count: 0, defaultCount: 0 },
+    { part: 'gill', count: 4, defaultCount: 4 },
+  ]);
+  assert.deepEqual(
+    restored.getPlayerLifecycle('FISH1').lastActionResult.partChanges,
+    [{ part: 'fin', before: 1, delta: -1, after: 0 }],
+  );
+});
+
+test('guarantees a part change at mutation score ten when ordinary rolls miss', () => {
+  const gameState = new GameState();
+  const food = {
+    name: 'Mutagenic Puffer',
+    foodSize: 1,
+    speedModifier: 0,
+    strengthModifier: -20,
+    mutationModifier: 10,
+    flavorText: '',
+  };
+  gameState.startNewGame(['FISH1'], [food], [food], [
+    {
+      part: 'fin',
+      defaultCount: 0,
+      minimumMutationScore: 10,
+      mutationWeight: 1,
+      minChange: 1,
+      maxChange: 1,
+    },
+    {
+      part: 'tail',
+      defaultCount: 0,
+      minimumMutationScore: 10,
+      mutationWeight: 1,
+      minChange: 0,
+      maxChange: 0,
+    },
+  ]);
+  gameState.claimPlayerId('FISH1');
+  gameState.startPlayerRun('FISH1', 'Fin');
+  gameState.setMode('feeding-1');
+  const offeredFood = gameState.chooseFoodForFeeding();
+  gameState.setPlayerPendingFood('FISH1', 'feeding-1', offeredFood);
+  assert.equal(gameState.resolvePlayerFood('FISH1', 'eat', offeredFood).dead, true);
+
+  let probabilityRollCount = 0;
+  const controlledRandom = (...args) => {
+    if (args.length === 1 && args[0] === 2 ** 32) {
+      probabilityRollCount += 1;
+      return probabilityRollCount <= 2 ? (2 ** 32) - 1 : 0;
+    }
+    if (args.length === 2) return args[0];
+    throw new Error(`Unexpected random bounds: ${args.join(', ')}`);
+  };
+  const prepared = gameState.preparePlayerRun('FISH1', controlledRandom);
+
+  assert.equal(prepared.ok, true);
+  assert.equal(gameState.getPlayerLifecycle('FISH1').mutation, 10);
+  assert.equal(gameState.getPlayerLifecycle('FISH1').parts[0].count, 1);
+  assert.deepEqual(gameState.getPlayerLifecycle('FISH1').lastActionResult.partChanges, [
+    { part: 'fin', before: 0, delta: 1, after: 1 },
+  ]);
+});
+
+test('skips the guarantee when eligible sheet bounds cannot change a part', () => {
+  const gameState = new GameState();
+  const food = {
+    name: 'Mutagenic Puffer',
+    foodSize: 1,
+    speedModifier: 0,
+    strengthModifier: -20,
+    mutationModifier: 10,
+    flavorText: '',
+  };
+  gameState.startNewGame(['FISH1'], [food], [food], [{
+    part: 'fin',
+    defaultCount: 0,
+    minimumMutationScore: 10,
+    mutationWeight: 1,
+    minChange: 0,
+    maxChange: 0,
+  }]);
+  gameState.claimPlayerId('FISH1');
+  gameState.startPlayerRun('FISH1', 'Fin');
+  gameState.setMode('feeding-1');
+  const offeredFood = gameState.chooseFoodForFeeding();
+  gameState.setPlayerPendingFood('FISH1', 'feeding-1', offeredFood);
+  gameState.resolvePlayerFood('FISH1', 'eat', offeredFood);
+
+  const prepared = gameState.preparePlayerRun('FISH1');
+  const lifecycle = gameState.getPlayerLifecycle('FISH1');
+
+  assert.equal(prepared.ok, true);
+  assert.equal(lifecycle.parts[0].count, 0);
+  assert.deepEqual(lifecycle.lastActionResult.partChanges, [
+    { part: 'fin', before: 0, delta: 0, after: 0 },
+  ]);
+});
+
+test('applies a mutation on the alternate direct retry-start path', () => {
+  const gameState = new GameState();
+  const food = {
+    name: 'Puffer',
+    foodSize: 1,
+    speedModifier: 0,
+    strengthModifier: -20,
+    mutationModifier: 0,
+    flavorText: '',
+  };
+  gameState.startNewGame(['FISH1'], [food], [food], [{
+    part: 'fin',
+    defaultCount: 2,
+    minimumMutationScore: 0,
+    mutationWeight: 1,
+    minChange: 0,
+    maxChange: 0,
+  }]);
+  gameState.claimPlayerId('FISH1');
+  gameState.startPlayerRun('FISH1', 'Fin');
+  gameState.setMode('feeding-1');
+  const offeredFood = gameState.chooseFoodForFeeding();
+  gameState.setPlayerPendingFood('FISH1', 'feeding-1', offeredFood);
+  gameState.resolvePlayerFood('FISH1', 'eat', offeredFood);
+
+  const retry = gameState.startPlayerRun('FISH1', 'Ignored');
+
+  assert.equal(retry.ok, true);
+  assert.deepEqual(gameState.getPlayerLifecycle('FISH1').lastActionResult, {
+    action: 'mutation',
+    food: null,
+    changes: { strength: 0, speed: 0, mutation: 0, size: 0 },
+    partChanges: [{ part: 'fin', before: 2, delta: 0, after: 2 }],
+  });
 });
 
 test('disconnecting retains the claim and stale socket disconnects do not override reconnects', () => {
