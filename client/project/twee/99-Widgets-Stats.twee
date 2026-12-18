@@ -1,4 +1,4 @@
-:: 99-Widgets [widget]
+:: 99-Widgets-Stats [widget]
 
 <<widget "str_diff">>\
 <<if $lastActionResult>>\

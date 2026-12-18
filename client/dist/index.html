@@ -145,17 +145,16 @@ So new to the world.
   &lt;/div&gt;\
 &lt;/form&gt;\</tw-passagedata><tw-passagedata pid="4" name="00-Your-Stats" tags="" position="475,100" size="100,100">---------------------------
 Your name is $name.
-
 &lt;&lt;if $strength &gt; 0&gt;&gt;\
   Strength: $strength &lt;&lt;str_diff&gt;&gt;
 &lt;&lt;else&gt;&gt;\
   @@.red;Strength: $strength@@ &lt;&lt;str_diff&gt;&gt;
 &lt;&lt;/if&gt;&gt;\
 Speed: $speed &lt;&lt;spd_diff&gt;&gt;
-Mutation: $mutation &lt;&lt;mut_diff&gt;&gt;
 Size: $size &lt;&lt;size_diff&gt;&gt;
+@@.gray;Mutation: $mutation@@ &lt;&lt;mut_diff&gt;&gt;
 /* Status: $status */\
----------------------------</tw-passagedata><tw-passagedata pid="5" name="00-Eaten-Fish" tags="" position="600,100" size="100,100">~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ 
+---------------------------</tw-passagedata><tw-passagedata pid="5" name="00-Eaten-Fish" tags="" position="600,100" size="100,100">&lt;&lt;line_wave&gt;&gt;
 &lt;&lt;if $runHistory.length &gt; 0&gt;&gt;\
 You ate:\
   &lt;&lt;set _currentRun to $runHistory[$runHistory.length - 1]&gt;&gt;\
@@ -206,8 +205,9 @@ Keep going.
 &lt;&lt;set _printedRun to true&gt;&gt;\
 &lt;&lt;/if&gt;&gt;\
 &lt;&lt;/for&gt;&gt;\</tw-passagedata><tw-passagedata pid="10" name="02-Food-001" tags="" position="1225,100" size="100,100">&lt;&lt;set $status to &quot;hungry&quot;&gt;&gt;\
- ($currentFood.name)
+@@.gray;($currentFood.name)@@
 
+&lt;&lt;line_wave&gt;&gt;
 Is this food?
 
 &lt;&lt;link &quot;&gt; Eat this&quot;&gt;&gt;
@@ -215,7 +215,9 @@ Is this food?
 &lt;&lt;/link&gt;&gt;
 &lt;&lt;link &quot;&gt; Don&#39;t eat this&quot;&gt;&gt;
   &lt;&lt;run window.FishGame.resolveFood(&quot;decline&quot;)&gt;&gt;
-&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="11" name="02-Ate-It" tags="" position="100,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
+&lt;&lt;/link&gt;&gt;
+
+&lt;&lt;line_wave&gt;&gt;</tw-passagedata><tw-passagedata pid="11" name="02-Ate-It" tags="" position="100,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
 
 You ate the $currentFood.name.
 
@@ -255,13 +257,21 @@ Is this food?
 
 You ate the $currentFood.name. 
 
-&lt;div class=&quot;inside-thoughts&quot;&gt;//$currentFood.flavorText//&lt;/div&gt;
+&lt;div class=&quot;inside-thoughts&quot;&gt;//$currentFood.flavorText//&lt;/div&gt;\
+
+&lt;&lt;str_diff_long&gt;&gt;\
+&lt;&lt;spd_diff_long&gt;&gt;\
+&lt;&lt;size_diff_long&gt;&gt;\
 
 You are so hungry.
 /* Mutation modifier: $currentFood.mutationModifier */
 
 &lt;&lt;include &quot;00-Eaten-Fish&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="15" name="03-Did-Not-Eat" tags="" position="600,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
-You did not eat the $currentFood.name.
+You did not eat the $currentFood.name.\
+
+&lt;&lt;str_diff_long&gt;&gt;\
+&lt;&lt;spd_diff_long&gt;&gt;\
+&lt;&lt;size_diff_long&gt;&gt;\
 
 You are so hungry.
 
@@ -326,7 +336,7 @@ You got away from $predator.
 
 &gt; Fight
 &gt; Flee
-&gt; Give up</tw-passagedata><tw-passagedata pid="28" name="99-Widgets" tags="widget" position="975,350" size="100,100">&lt;&lt;widget &quot;str_diff&quot;&gt;&gt;\
+&gt; Give up</tw-passagedata><tw-passagedata pid="28" name="99-Widgets-Stats" tags="widget" position="975,350" size="100,100">&lt;&lt;widget &quot;str_diff&quot;&gt;&gt;\
 &lt;&lt;if $lastActionResult&gt;&gt;\
 &lt;&lt;if $lastActionResult.changes.strength &lt; 0&gt;&gt;\
     @@.red;($lastActionResult.changes.strength)@@\
@@ -410,6 +420,8 @@ You got away from $predator.
     /* @@.gray;(0)@@\ */\
 &lt;&lt;/if&gt;&gt;\
 &lt;&lt;/if&gt;&gt;\
+&lt;&lt;/widget&gt;&gt;</tw-passagedata><tw-passagedata pid="29" name="99-Widgets-Style" tags="widget" position="1100,350" size="100,100">&lt;&lt;widget &quot;line_wave&quot;&gt;&gt;\
+~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ 
 &lt;&lt;/widget&gt;&gt;</tw-passagedata></tw-storydata>
 	<script id="script-sugarcube" type="text/javascript">
 	/*! SugarCube JS */

@@ -1,21 +1,19 @@
 :: 00-Your-Stats
 ---------------------------
 Your name is $name.
-
 <<if $strength > 0>>\
   Strength: $strength <<str_diff>>
 <<else>>\
   @@.red;Strength: $strength@@ <<str_diff>>
 <</if>>\
 Speed: $speed <<spd_diff>>
-Mutation: $mutation <<mut_diff>>
 Size: $size <<size_diff>>
+@@.gray;Mutation: $mutation@@ <<mut_diff>>
 /* Status: $status */\
 ---------------------------
 
-
 :: 00-Eaten-Fish
-~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ 
+<<line_wave>>
 <<if $runHistory.length > 0>>\
 You ate:\
   <<set _currentRun to $runHistory[$runHistory.length - 1]>>\
