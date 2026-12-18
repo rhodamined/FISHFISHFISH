@@ -1,0 +1,26 @@
+:: 99-Widgets [widget]
+
+<<widget "str_diff">>\
+<<if $currentFood>>\
+<<if $currentFood.strengthModifier < 0>>\
+    @@.red;($currentFood.strengthModifier)@@\
+  <<elseif $currentFood.strengthModifier > 0>>\
+    @@.green;(+$currentFood.strengthModifier)@@\
+  <<else>>\
+    @@.gray;(0)@@\
+<</if>>\
+<</if>>\
+<</widget>>
+
+
+<<widget "spd_diff">>\
+<<if $currentFood>>\
+<<if $currentFood.speedModifier < 0>>\
+    @@.red;($currentFood.speedModifier)@@\
+  <<elseif $currentFood.speedModifier > 0>>\
+    @@.green;(+$currentFood.speedModifier)@@\
+  <<else>>\
+    @@.gray;(0)@@\
+<</if>>\
+<</if>>\
+<</widget>>

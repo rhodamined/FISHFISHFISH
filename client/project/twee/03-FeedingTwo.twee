@@ -14,21 +14,8 @@ Is this food?
 
 :: 03-Ate-It
 <<include "00-Your-Stats">>
-<<set _str to Math.abs($currentFood.strengthModifier)>>\
-<<set _spd to Math.abs($currentFood.speedModifier)>>\
 
 You ate the $currentFood.name. 
-
-<<if $currentFood.strengthModifier < 0>>\
-  You lost _str strength.\
-  <<elseif $currentFood.strengthModifier > 0>>\
-  You gained _str strength.\
-<</if>>\
-<<if $currentFood.speedModifier < 0>>\
-  You lost _spd speed.\
-  <<elseif $currentFood.speedModifier > 0>>\
-  You gained _spd speed.\
-<</if>>
 
 <div class="inside-thoughts">//$currentFood.flavorText//</div>
 

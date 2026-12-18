@@ -44,7 +44,19 @@
 }
 
 #passages .passage .inside-thoughts {
-  color:aqua;
+  color:rgb(60, 220, 220);
+}
+
+.red {
+  color: rgb(255, 77, 77);
+}
+
+.green {
+  color: rgb(0, 167, 89);
+}
+
+.gray {
+  color: rgb(139, 139, 139);
 }
 
 /* Adjustments to twine defaults */

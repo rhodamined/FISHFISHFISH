@@ -1,8 +1,8 @@
 :: 00-Your-Stats
 ---------------------------
 Your name is $name.
-Strength: $strength
-Speed: $speed
+Strength: $strength <<str_diff>>
+Speed: $speed <<spd_diff>>
 Size: $size
 /* Mutation: $mutation */\
 /* Status: $status */\
