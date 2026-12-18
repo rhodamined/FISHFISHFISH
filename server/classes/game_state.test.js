@@ -193,6 +193,7 @@ test('tracks death, structured run history, and persistent mutation', () => {
   const secondRun = gameState.startPlayerRun('FISH1', 'Bubbles');
   assert.equal(secondRun.ok, true);
   assert.equal(gameState.getPlayerVariables('FISH1').name, 'Ada 2');
+  assert.equal(gameState.getPlayerLifecycle('FISH1').lastFoodResult, null);
   assert.equal(gameState.getDashboardState().players[0].dead, undefined);
   gameState.resetPlayerFeedingTwoEncountered('FISH1');
   const offer = gameState.offerFeedingTwoFood('FISH1');
@@ -323,12 +324,12 @@ test('does not resolve food or kill a fish before its run has a name', () => {
 
 test('fish size increases for eaten food, not declined food', () => {
   const gameState = new GameState();
-  const foods = ['Kelp', 'Clam'].map((name) => ({
+  const foods = ['Kelp', 'Clam'].map((name, index) => ({
     name,
     foodSize: 1,
-    speedModifier: 0,
-    strengthModifier: 0,
-    mutationModifier: 0,
+    speedModifier: index === 0 ? -1 : 0,
+    strengthModifier: index === 0 ? 2 : 0,
+    mutationModifier: index === 0 ? 3 : 0,
     flavorText: '',
   }));
   gameState.startNewGame(['FISH1'], foods);
@@ -337,16 +338,35 @@ test('fish size increases for eaten food, not declined food', () => {
 
   const eatenFood = gameState.chooseFoodForFeeding();
   gameState.setPlayerPendingFood('FISH1', 'feeding-1', eatenFood);
-  gameState.resolvePlayerFood('FISH1', 'eat', eatenFood);
+  const eatResult = gameState.resolvePlayerFood('FISH1', 'eat', eatenFood);
+  assert.deepEqual(eatResult.lifecycle.lastFoodResult.changes, {
+    strength: 2,
+    speed: -1,
+    mutation: 3,
+  });
   assert.equal(gameState.getPlayerVariables('FISH1').size, 2);
 
   const declinedFood = gameState.chooseFoodForFeeding();
   gameState.setPlayerPendingFood('FISH1', 'feeding-1', declinedFood);
-  gameState.resolvePlayerFood('FISH1', 'decline', declinedFood);
+  const declineResult = gameState.resolvePlayerFood('FISH1', 'decline', declinedFood);
+  assert.equal(declineResult.lifecycle.lastFoodResult.action, 'decline');
+  assert.equal(declineResult.lifecycle.lastFoodResult.food.name, 'Clam');
+  assert.deepEqual(declineResult.lifecycle.lastFoodResult.changes, {
+    strength: -1,
+    speed: 0,
+    mutation: 0,
+  });
   assert.equal(gameState.getPlayerVariables('FISH1').size, 2);
   assert.deepEqual(gameState.getPlayerLifecycle('FISH1').runs[0].foodsEaten, [
     { name: 'Kelp', sizeGain: 1 },
   ]);
+
+  const restored = new GameState();
+  restored.restorePersistentState(gameState.getPersistentState());
+  assert.deepEqual(
+    restored.getPlayerLifecycle('FISH1').lastFoodResult,
+    declineResult.lifecycle.lastFoodResult,
+  );
 });
 
 test('combat pairs assign predator by size and break equal-size ties between the pair', () => {

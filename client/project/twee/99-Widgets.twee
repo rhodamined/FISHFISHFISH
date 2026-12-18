@@ -1,11 +1,11 @@
 :: 99-Widgets [widget]
 
 <<widget "str_diff">>\
-<<if $currentFood>>\
-<<if $currentFood.strengthModifier < 0>>\
-    @@.red;($currentFood.strengthModifier)@@\
-  <<elseif $currentFood.strengthModifier > 0>>\
-    @@.green;(+$currentFood.strengthModifier)@@\
+<<if $foodResult>>\
+<<if $foodResult.changes.strength < 0>>\
+    @@.red;($foodResult.changes.strength)@@\
+  <<elseif $foodResult.changes.strength > 0>>\
+    @@.green;(+$foodResult.changes.strength)@@\
   <<else>>\
     @@.gray;(0)@@\
 <</if>>\
@@ -14,11 +14,24 @@
 
 
 <<widget "spd_diff">>\
-<<if $currentFood>>\
-<<if $currentFood.speedModifier < 0>>\
-    @@.red;($currentFood.speedModifier)@@\
-  <<elseif $currentFood.speedModifier > 0>>\
-    @@.green;(+$currentFood.speedModifier)@@\
+<<if $foodResult>>\
+<<if $foodResult.changes.speed < 0>>\
+    @@.red;($foodResult.changes.speed)@@\
+  <<elseif $foodResult.changes.speed > 0>>\
+    @@.green;(+$foodResult.changes.speed)@@\
+  <<else>>\
+    @@.gray;(0)@@\
+<</if>>\
+<</if>>\
+<</widget>>
+
+
+<<widget "mut_diff">>\
+<<if $foodResult>>\
+<<if $foodResult.changes.mutation < 0>>\
+    @@.red;($foodResult.changes.mutation)@@\
+  <<elseif $foodResult.changes.mutation > 0>>\
+    @@.green;(+$foodResult.changes.mutation)@@\
   <<else>>\
     @@.gray;(0)@@\
 <</if>>\

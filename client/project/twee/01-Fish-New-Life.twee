@@ -1,6 +1,7 @@
 :: 01-Fish-New-Life
 <<set $status to "welcome">>\
-<<include "00-Your-Stats">>
+<<include "00-Your-Stats">>\
+
 Keep going.
 
 

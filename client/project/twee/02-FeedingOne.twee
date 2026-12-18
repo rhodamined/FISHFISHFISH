@@ -4,10 +4,10 @@
 
 Is this food?
 
-<<link ">Eat this">>
+<<link "> Eat this">>
   <<run window.FishGame.resolveFood("eat")>>
 <</link>>
-<<link ">Don't eat this">>
+<<link "> Don't eat this">>
   <<run window.FishGame.resolveFood("decline")>>
 <</link>>
 
@@ -32,7 +32,7 @@ You are so hungry.
 
 You did not eat the $currentFood.name.
 
-You are so hungry, you lost 1 strength.
+You are so hungry.
 
 
 

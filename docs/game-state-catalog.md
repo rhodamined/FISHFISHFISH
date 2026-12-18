@@ -135,6 +135,11 @@ for the current run. Ordinary food contributes `1`; eaten prey contributes its
 size. Legacy saved food-name strings migrate to records with `sizeGain: 1`.
 The `00-Eaten-Fish` passage prints the current run's eaten foods in order. Only eaten foods apply
 their mutation modifier or enter the list; declining food is not recorded.
+The server also persists the last resolved food choice and its effective stat
+deltas for the current run. Stats widgets display those deltas rather than
+assuming the player ate the current offer. Declining displays `-1` strength,
+`0` speed, and `0` mutation; a new run clears the previous result. Effective
+strength deltas account for clamping at zero.
 
 When a food choice leaves strength at or below zero, the server clamps
 strength to zero, marks the active fish dead, and saves the death cause on the

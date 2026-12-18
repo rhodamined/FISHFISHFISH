@@ -1,14 +1,16 @@
 :: 00-Your-Stats
 ---------------------------
 Your name is $name.
-Strength: $strength <<str_diff>>
+<<if $strength > 0>>\
+  Strength: $strength <<str_diff>>
+<<else>>\
+  @@.red;Strength: $strength@@ <<str_diff>>
+<</if>>\
 Speed: $speed <<spd_diff>>
+Mutation: $mutation <<mut_diff>>
 Size: $size
-/* Mutation: $mutation */\
 /* Status: $status */\
 ---------------------------
-
-:: 00-Inventory
 
 
 :: 00-Eaten-Fish

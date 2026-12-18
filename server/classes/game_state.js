@@ -967,6 +967,7 @@ class GameState {
       currentRunIndex: null,
       alive: false,
       pendingFood: null,
+      lastFoodResult: null,
     };
   }
 
@@ -985,6 +986,13 @@ class GameState {
         ? {
           modeId: lifeState.pendingFood.modeId,
           food: { ...lifeState.pendingFood.food },
+        }
+        : null,
+      lastFoodResult: lifeState.lastFoodResult
+        ? {
+          action: lifeState.lastFoodResult.action,
+          food: { ...lifeState.lastFoodResult.food },
+          changes: { ...lifeState.lastFoodResult.changes },
         }
         : null,
     };
@@ -1012,6 +1020,7 @@ class GameState {
         currentRunIndex: hasSavedRun ? 0 : null,
         alive: hasSavedRun && variables.status !== 'dead' && variables.strength > 0,
         pendingFood: null,
+        lastFoodResult: null,
       };
     }
 
@@ -1025,7 +1034,20 @@ class GameState {
         || (state.pendingFood
           && typeof state.pendingFood === 'object'
           && !Array.isArray(state.pendingFood)
-          && ['feeding-1', 'feeding-2'].includes(state.pendingFood.modeId)))) {
+          && ['feeding-1', 'feeding-2'].includes(state.pendingFood.modeId)))
+      || !(state.lastFoodResult === undefined || state.lastFoodResult === null
+        || (state.lastFoodResult
+          && typeof state.lastFoodResult === 'object'
+          && !Array.isArray(state.lastFoodResult)
+          && ['eat', 'decline'].includes(state.lastFoodResult.action)
+          && state.lastFoodResult.food
+          && typeof state.lastFoodResult.food === 'object'
+          && !Array.isArray(state.lastFoodResult.food)
+          && state.lastFoodResult.changes
+          && typeof state.lastFoodResult.changes === 'object'
+          && ['strength', 'speed', 'mutation'].every((key) => (
+            Number.isInteger(state.lastFoodResult.changes[key])
+          ))))) {
       throw new Error('Saved player life state is invalid.');
     }
 
@@ -1104,6 +1126,17 @@ class GameState {
       currentRunIndex,
       alive: state.alive,
       pendingFood,
+      lastFoodResult: state.lastFoodResult
+        ? {
+          action: state.lastFoodResult.action,
+          food: this.normalizeFoodDatabase([state.lastFoodResult.food])[0],
+          changes: {
+            strength: state.lastFoodResult.changes.strength,
+            speed: state.lastFoodResult.changes.speed,
+            mutation: state.lastFoodResult.changes.mutation,
+          },
+        }
+        : null,
     };
   }
 
@@ -1148,6 +1181,13 @@ class GameState {
         : lifeState.runs[lifeState.currentRunIndex].deathFood
           ? { ...lifeState.runs[lifeState.currentRunIndex].deathFood }
           : null,
+      lastFoodResult: lifeState.lastFoodResult
+        ? {
+          action: lifeState.lastFoodResult.action,
+          food: { ...lifeState.lastFoodResult.food },
+          changes: { ...lifeState.lastFoodResult.changes },
+        }
+        : null,
     };
   }
 
@@ -1208,6 +1248,7 @@ class GameState {
     player.lifeState.currentRunIndex = player.lifeState.runs.length - 1;
     player.lifeState.alive = true;
     player.lifeState.pendingFood = null;
+    player.lifeState.lastFoodResult = null;
     player.variables = {
       ...DEFAULT_PLAYER_VARIABLES,
       name: normalizedName,
@@ -1239,6 +1280,7 @@ class GameState {
     player.lifeState.currentRunIndex = player.lifeState.runs.length - 1;
     player.lifeState.alive = true;
     player.lifeState.pendingFood = null;
+    player.lifeState.lastFoodResult = null;
     player.variables = {
       ...DEFAULT_PLAYER_VARIABLES,
       name: runName,
@@ -1317,6 +1359,11 @@ class GameState {
 
     const previousState = this.getPlayerRunSnapshot(playerId);
     const food = { ...pendingFood.food };
+    const previousVariables = {
+      strength: player.variables.strength,
+      speed: player.variables.speed,
+      mutation: player.lifeState.mutation,
+    };
 
     // If a player choose to eat food
     if (action === 'eat') {
@@ -1345,6 +1392,16 @@ class GameState {
     } else {
       player.variables.status = action === 'eat' ? 'Eating' : 'Not Eating';
     }
+    // Record effective deltas after strength clamping for the passage stat widgets.
+    player.lifeState.lastFoodResult = {
+      action,
+      food,
+      changes: {
+        strength: player.variables.strength - previousVariables.strength,
+        speed: player.variables.speed - previousVariables.speed,
+        mutation: player.lifeState.mutation - previousVariables.mutation,
+      },
+    };
 
     const isDead = !player.lifeState.alive;
     const passage = isDead

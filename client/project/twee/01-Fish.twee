@@ -35,21 +35,9 @@ You were so hungry that you died.
 
 :: 01-Death-By-Eating
 <<set $status to "dead">>\
-<<set _str to Math.abs($currentFood.strengthModifier)>>\
-<<set _spd to Math.abs($currentFood.speedModifier)>>\
 <<include "00-Your-Stats">>\
 
-You ate the $currentFood.name. \
-<<if $currentFood.strengthModifier < 0>>\
-  You lost _str strength.\
-  <<elseif $currentFood.strengthModifier > 0>>\
-  You gained _str strength.\
-<</if>>\
-<<if $currentFood.speedModifier < 0>>\
-  You lost _spd speed.\
-  <<elseif $currentFood.speedModifier > 0>>\
-  You gained _spd speed.\
-<</if>>
+@@.red;You ate the $currentFood.name.@@ \
 
 The $currentFood.name killed you. 
 

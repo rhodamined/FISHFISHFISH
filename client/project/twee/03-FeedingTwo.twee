@@ -28,6 +28,6 @@ You are so hungry.
 <<include "00-Your-Stats">>
 You did not eat the $currentFood.name.
 
-You are so hungry, you lost 1 strength.
+You are so hungry.
 
 <<include "00-Eaten-Fish">>

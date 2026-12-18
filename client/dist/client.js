@@ -282,6 +282,13 @@
     const variables = window.SugarCube?.State?.variables;
     if (!variables) return;
     if (Number.isInteger(lifecycle.mutation)) variables.mutation = lifecycle.mutation;
+    variables.foodResult = lifecycle.lastFoodResult
+      ? {
+        action: lifecycle.lastFoodResult.action,
+        food: { ...lifecycle.lastFoodResult.food },
+        changes: { ...lifecycle.lastFoodResult.changes },
+      }
+      : null;
     if (Array.isArray(lifecycle.runs)) {
       variables.runHistory = lifecycle.runs.map((run) => ({
         name: run.name,
