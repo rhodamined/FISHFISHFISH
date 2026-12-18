@@ -219,8 +219,11 @@ Is this food?
 
 You ate the $currentFood.name.
 
-&lt;div class=&quot;inside-thoughts&quot;&gt;//$currentFood.flavorText//&lt;/div&gt;
+&lt;div class=&quot;inside-thoughts&quot;&gt;//$currentFood.flavorText//&lt;/div&gt;\
 
+&lt;&lt;str_diff_long&gt;&gt;\
+&lt;&lt;spd_diff_long&gt;&gt;\
+&lt;&lt;size_diff_long&gt;&gt;\
 
 You are so hungry.
 
@@ -228,7 +231,11 @@ You are so hungry.
 
 &lt;&lt;include &quot;00-Eaten-Fish&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="12" name="02-Did-Not-Eat" tags="" position="225,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
 
-You did not eat the $currentFood.name.
+You did not eat the $currentFood.name.\
+
+&lt;&lt;str_diff_long&gt;&gt;\
+&lt;&lt;spd_diff_long&gt;&gt;\
+&lt;&lt;size_diff_long&gt;&gt;\
 
 You are so hungry.
 
@@ -326,7 +333,19 @@ You got away from $predator.
   &lt;&lt;elseif $lastActionResult.changes.strength &gt; 0&gt;&gt;\
     @@.green;(+$lastActionResult.changes.strength)@@\
   &lt;&lt;else&gt;&gt;\
-    @@.gray;(0)@@\
+    /* @@.gray;(0)@@\ */\
+&lt;&lt;/if&gt;&gt;\
+&lt;&lt;/if&gt;&gt;\
+&lt;&lt;/widget&gt;&gt;
+
+&lt;&lt;widget &quot;str_diff_long&quot;&gt;&gt;\
+&lt;&lt;if $lastActionResult&gt;&gt;\
+&lt;&lt;if $lastActionResult.changes.strength &lt; 0&gt;&gt;\
+    You lost @@.red;($lastActionResult.changes.strength)@@ strength.
+  &lt;&lt;elseif $lastActionResult.changes.strength &gt; 0&gt;&gt;\
+    You gained @@.green;(+$lastActionResult.changes.strength)@@ strength.
+  &lt;&lt;else&gt;&gt;\
+    /* @@.gray;(0)@@\ */\
 &lt;&lt;/if&gt;&gt;\
 &lt;&lt;/if&gt;&gt;\
 &lt;&lt;/widget&gt;&gt;
@@ -338,6 +357,18 @@ You got away from $predator.
     @@.red;($lastActionResult.changes.speed)@@\
   &lt;&lt;elseif $lastActionResult.changes.speed &gt; 0&gt;&gt;\
     @@.green;(+$lastActionResult.changes.speed)@@\
+  &lt;&lt;else&gt;&gt;\
+    /* @@.gray;(0)@@\ */\
+&lt;&lt;/if&gt;&gt;\
+&lt;&lt;/if&gt;&gt;\
+&lt;&lt;/widget&gt;&gt;
+
+&lt;&lt;widget &quot;spd_diff_long&quot;&gt;&gt;\
+&lt;&lt;if $lastActionResult&gt;&gt;\
+&lt;&lt;if $lastActionResult.changes.speed &lt; 0&gt;&gt;\
+    You lost @@.red;($lastActionResult.changes.speed)@@ speed.
+  &lt;&lt;elseif $lastActionResult.changes.speed &gt; 0&gt;&gt;\
+    You gained @@.green;(+$lastActionResult.changes.speed)@@ speed.
   &lt;&lt;else&gt;&gt;\
     /* @@.gray;(0)@@\ */\
 &lt;&lt;/if&gt;&gt;\
@@ -357,13 +388,24 @@ You got away from $predator.
 &lt;&lt;/if&gt;&gt;\
 &lt;&lt;/widget&gt;&gt;
 
-
 &lt;&lt;widget &quot;size_diff&quot;&gt;&gt;\
 &lt;&lt;if $lastActionResult&gt;&gt;\
 &lt;&lt;if $lastActionResult.changes.size &lt; 0&gt;&gt;\
     @@.red;($lastActionResult.changes.size)@@\
   &lt;&lt;elseif $lastActionResult.changes.size &gt; 0&gt;&gt;\
     @@.green;(+$lastActionResult.changes.size)@@\
+  &lt;&lt;else&gt;&gt;\
+    /* @@.gray;(0)@@\ */\
+&lt;&lt;/if&gt;&gt;\
+&lt;&lt;/if&gt;&gt;\
+&lt;&lt;/widget&gt;&gt;
+
+&lt;&lt;widget &quot;size_diff_long&quot;&gt;&gt;\
+&lt;&lt;if $lastActionResult&gt;&gt;\
+&lt;&lt;if $lastActionResult.changes.size &lt; 0&gt;&gt;\
+    You lost @@.red;($lastActionResult.changes.size)@@ size.
+  &lt;&lt;elseif $lastActionResult.changes.size &gt; 0&gt;&gt;\
+    You gained @@.green;(+$lastActionResult.changes.size)@@ size.
   &lt;&lt;else&gt;&gt;\
     /* @@.gray;(0)@@\ */\
 &lt;&lt;/if&gt;&gt;\

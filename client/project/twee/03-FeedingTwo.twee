@@ -17,7 +17,11 @@ Is this food?
 
 You ate the $currentFood.name. 
 
-<div class="inside-thoughts">//$currentFood.flavorText//</div>
+<div class="inside-thoughts">//$currentFood.flavorText//</div>\
+
+<<str_diff_long>>\
+<<spd_diff_long>>\
+<<size_diff_long>>\
 
 You are so hungry.
 /* Mutation modifier: $currentFood.mutationModifier */
@@ -26,7 +30,11 @@ You are so hungry.
 
 :: 03-Did-Not-Eat
 <<include "00-Your-Stats">>
-You did not eat the $currentFood.name.
+You did not eat the $currentFood.name.\
+
+<<str_diff_long>>\
+<<spd_diff_long>>\
+<<size_diff_long>>\
 
 You are so hungry.
 

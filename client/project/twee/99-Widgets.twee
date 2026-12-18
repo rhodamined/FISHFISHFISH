@@ -7,7 +7,19 @@
   <<elseif $lastActionResult.changes.strength > 0>>\
     @@.green;(+$lastActionResult.changes.strength)@@\
   <<else>>\
-    @@.gray;(0)@@\
+    /* @@.gray;(0)@@\ */\
+<</if>>\
+<</if>>\
+<</widget>>
+
+<<widget "str_diff_long">>\
+<<if $lastActionResult>>\
+<<if $lastActionResult.changes.strength < 0>>\
+    You lost @@.red;($lastActionResult.changes.strength)@@ strength.
+  <<elseif $lastActionResult.changes.strength > 0>>\
+    You gained @@.green;(+$lastActionResult.changes.strength)@@ strength.
+  <<else>>\
+    /* @@.gray;(0)@@\ */\
 <</if>>\
 <</if>>\
 <</widget>>
@@ -19,6 +31,18 @@
     @@.red;($lastActionResult.changes.speed)@@\
   <<elseif $lastActionResult.changes.speed > 0>>\
     @@.green;(+$lastActionResult.changes.speed)@@\
+  <<else>>\
+    /* @@.gray;(0)@@\ */\
+<</if>>\
+<</if>>\
+<</widget>>
+
+<<widget "spd_diff_long">>\
+<<if $lastActionResult>>\
+<<if $lastActionResult.changes.speed < 0>>\
+    You lost @@.red;($lastActionResult.changes.speed)@@ speed.
+  <<elseif $lastActionResult.changes.speed > 0>>\
+    You gained @@.green;(+$lastActionResult.changes.speed)@@ speed.
   <<else>>\
     /* @@.gray;(0)@@\ */\
 <</if>>\
@@ -38,7 +62,6 @@
 <</if>>\
 <</widget>>
 
-
 <<widget "size_diff">>\
 <<if $lastActionResult>>\
 <<if $lastActionResult.changes.size < 0>>\
@@ -50,3 +73,16 @@
 <</if>>\
 <</if>>\
 <</widget>>
+
+<<widget "size_diff_long">>\
+<<if $lastActionResult>>\
+<<if $lastActionResult.changes.size < 0>>\
+    You lost @@.red;($lastActionResult.changes.size)@@ size.
+  <<elseif $lastActionResult.changes.size > 0>>\
+    You gained @@.green;(+$lastActionResult.changes.size)@@ size.
+  <<else>>\
+    /* @@.gray;(0)@@\ */\
+<</if>>\
+<</if>>\
+<</widget>>
+
