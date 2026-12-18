@@ -199,7 +199,7 @@ test('tracks death, structured run history, and persistent mutation', () => {
   const secondRun = gameState.startPlayerRun('FISH1', 'Bubbles');
   assert.equal(secondRun.ok, true);
   assert.equal(gameState.getPlayerVariables('FISH1').name, 'Ada 2');
-  assert.equal(gameState.getPlayerLifecycle('FISH1').lastActionResult.action, 'mutation');
+  assert.equal(gameState.getPlayerLifecycle('FISH1').lastActionResult, null);
   assert.equal(gameState.getDashboardState().players[0].dead, undefined);
   gameState.resetPlayerFeedingTwoEncountered('FISH1');
   const offer = gameState.offerFeedingTwoFood('FISH1');
@@ -1398,7 +1398,7 @@ test('initializes fish parts and applies eligible weighted mutations on a prepar
     foodSize: 1,
     speedModifier: 0,
     strengthModifier: -20,
-    mutationModifier: 2,
+    mutationModifier: 10,
     flavorText: '',
   };
   const partsDatabase = [
@@ -1440,7 +1440,7 @@ test('initializes fish parts and applies eligible weighted mutations on a prepar
   const offeredFood = gameState.chooseFoodForFeeding();
   gameState.setPlayerPendingFood('FISH1', 'feeding-1', offeredFood);
   assert.equal(gameState.resolvePlayerFood('FISH1', 'eat', offeredFood).dead, true);
-  assert.equal(gameState.getPlayerLifecycle('FISH1').mutation, 2);
+  assert.equal(gameState.getPlayerLifecycle('FISH1').mutation, 10);
 
   let probabilityRollCount = 0;
   const controlledRandom = (...args) => {
@@ -1481,6 +1481,55 @@ test('initializes fish parts and applies eligible weighted mutations on a prepar
     restored.getPlayerLifecycle('FISH1').lastActionResult.partChanges,
     [{ part: 'fin', before: 1, delta: -1, after: 0 }],
   );
+});
+
+test('preserves default fish part counts when mutation score is below ten', () => {
+  const gameState = new GameState();
+  const food = {
+    name: 'Mutagenic Kelp',
+    foodSize: 1,
+    speedModifier: 0,
+    strengthModifier: -20,
+    mutationModifier: 9,
+    flavorText: '',
+  };
+  const partsDatabase = [
+    {
+      part: 'fin',
+      defaultCount: 2,
+      minimumMutationScore: 0,
+      mutationWeight: 1,
+      minChange: 1,
+      maxChange: 1,
+    },
+    {
+      part: 'scale',
+      defaultCount: 0,
+      minimumMutationScore: 0,
+      mutationWeight: 1,
+      minChange: 1,
+      maxChange: 1,
+    },
+  ];
+  gameState.startNewGame(['FISH1'], [food], [food], partsDatabase);
+  gameState.claimPlayerId('FISH1');
+  gameState.startPlayerRun('FISH1', 'Fin');
+  gameState.setMode('feeding-1');
+  const offeredFood = gameState.chooseFoodForFeeding();
+  gameState.setPlayerPendingFood('FISH1', 'feeding-1', offeredFood);
+  assert.equal(gameState.resolvePlayerFood('FISH1', 'eat', offeredFood).dead, true);
+
+  const prepared = gameState.preparePlayerRun('FISH1', () => {
+    throw new Error('Mutation rolls must be skipped below ten.');
+  });
+
+  assert.equal(prepared.ok, true);
+  assert.equal(gameState.getPlayerLifecycle('FISH1').mutation, 9);
+  assert.deepEqual(gameState.getPlayerLifecycle('FISH1').parts, [
+    { part: 'fin', count: 2, defaultCount: 2 },
+    { part: 'scale', count: 0, defaultCount: 0 },
+  ]);
+  assert.equal(gameState.getPlayerLifecycle('FISH1').lastActionResult, null);
 });
 
 test('guarantees a part change at mutation score ten when ordinary rolls miss', () => {
@@ -1572,7 +1621,7 @@ test('skips the guarantee when eligible sheet bounds cannot change a part', () =
   ]);
 });
 
-test('applies a mutation on the alternate direct retry-start path', () => {
+test('skips mutation on the alternate direct retry-start path below ten', () => {
   const gameState = new GameState();
   const food = {
     name: 'Puffer',
@@ -1600,12 +1649,8 @@ test('applies a mutation on the alternate direct retry-start path', () => {
   const retry = gameState.startPlayerRun('FISH1', 'Ignored');
 
   assert.equal(retry.ok, true);
-  assert.deepEqual(gameState.getPlayerLifecycle('FISH1').lastActionResult, {
-    action: 'mutation',
-    food: null,
-    changes: { strength: 0, speed: 0, mutation: 0, size: 0 },
-    partChanges: [{ part: 'fin', before: 2, delta: 0, after: 2 }],
-  });
+  assert.equal(gameState.getPlayerLifecycle('FISH1').parts[0].count, 2);
+  assert.equal(gameState.getPlayerLifecycle('FISH1').lastActionResult, null);
 });
 
 test('disconnecting retains the claim and stale socket disconnects do not override reconnects', () => {

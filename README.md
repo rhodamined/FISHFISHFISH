@@ -82,17 +82,19 @@ new game is initialized and saved with that game. Existing saved games do not
 reload the Fish Parts worksheet during legacy food-data upgrades.
 
 Fish begin with the configured default part counts. On each retry life after
-the initial character-selection life, the server evaluates every part whose
-minimum mutation score is met. Each eligible part independently has a chance
-of changing equal to its weight divided by the sum of eligible weights. A
-triggered part rolls an inclusive change amount between its configured bounds,
-then adds or subtracts it at random; counts cannot fall below zero. Counts
-carry across lives, and the server returns current counts and the mutation's
-`partChanges` in the player lifecycle response. At a mutation score of 10 or
-higher, if ordinary rolls produce no actual count change, the server forces a
-non-zero change on a weighted eligible part that allows one, while respecting
-its threshold and configured bounds. If no eligible part can change within
-those rules, the guarantee is skipped.
+the initial character-selection life, the server rolls for part changes only
+when the mutation score is at least 10. Below 10, no rolls occur and current
+counts carry forward unchanged. At 10 or higher, the server evaluates every
+part whose minimum mutation score is met. Each eligible part independently has
+a chance of changing equal to its weight divided by the sum of eligible
+weights. A triggered part rolls an inclusive change amount between its
+configured bounds, then adds or subtracts it at random; counts cannot fall
+below zero. The server returns current counts and the mutation's `partChanges`
+in the player lifecycle response. At a mutation score of 10 or higher, if
+ordinary rolls produce no actual count change, the server forces a non-zero
+change on a weighted eligible part that allows one, while respecting its
+threshold and configured bounds. If no eligible part can change within those
+rules, the guarantee is skipped.
 
 The dashboard's status indicators can be shown with text and dots, as dots
 only, or hidden. The selection is saved in `server/data/config.json`, created

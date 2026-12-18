@@ -243,22 +243,24 @@ fish not selected into the new encounter.
 The initial character-selection life starts with each configured part's
 default count and does not roll a mutation. Preparing a retry life through
 `player:run:prepare` applies one server-side mutation before saving and
-returning the new lifecycle. The alternate `player:run:start` retry path uses
-the same resolver; clients cannot submit mutation scores, weights, or part
-counts. Mutation score is the player's accumulated mutation value.
+returning the new lifecycle only when the accumulated mutation score is at
+least 10. Below 10, it skips all mutation rolls and preserves the current part
+counts. The alternate `player:run:start` retry path uses the same resolver;
+clients cannot submit mutation scores, weights, or part counts.
 
-Each part with a minimum mutation score less than or equal to the current
-score and a positive weight is independently checked. Its trigger probability
-is its weight divided by the sum of all eligible weights, so zero or multiple
-parts may change in a single retry. A triggered part rolls an inclusive amount
-from its configured bounds, randomly adds or subtracts it, and clamps the
-resulting count to zero or above. Zero-weight rows never trigger; if there are
-no eligible positive-weight rows, no parts change. Current counts are returned
-as `lifecycle.parts` alongside each part's `defaultCount`. `00-Your-Parts`
-always displays parts whose default count is positive, even when their current
-count is zero; parts whose default count is zero are displayed only when their
-current count is positive. The `part_diff` widget shows a matching non-zero
-`partChanges.delta` beside the count, green for gains and red for losses.
+At 10 or higher, each part with a minimum mutation score less than or equal to
+the current score and a positive weight is independently checked. Its trigger
+probability is its weight divided by the sum of all eligible weights, so zero
+or multiple parts may change in a single retry. A triggered part rolls an
+inclusive amount from its configured bounds, randomly adds or subtracts it,
+and clamps the resulting count to zero or above. Zero-weight rows never
+trigger; if there are no eligible positive-weight rows, no parts change.
+Current counts are returned as `lifecycle.parts` alongside each part's
+`defaultCount`. `00-Your-Parts` always displays parts whose default count is
+positive, even when their current count is zero; parts whose default count is
+zero are displayed only when their current count is positive. The `part_diff`
+widget shows a matching non-zero `partChanges.delta` beside the count, green
+for gains and red for losses.
 At mutation scores of 10 or higher, if ordinary rolls produce no actual count
 change, the server forces a non-zero roll on a weighted eligible part with
 `maxChange > 0`, respecting the row's threshold and bounds. If no eligible

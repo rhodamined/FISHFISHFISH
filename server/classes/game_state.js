@@ -1498,6 +1498,9 @@ class GameState {
     if (!player.lifeState.alive || player.lifeState.currentRunIndex <= 0) {
       return { ok: false, error: 'mutation_not_available' };
     }
+    if (player.lifeState.mutation < 10) {
+      return { ok: true, partChanges: [] };
+    }
 
     const eligible = this.fishPartsDatabase.filter((part) => (
       player.lifeState.mutation >= part.minimumMutationScore

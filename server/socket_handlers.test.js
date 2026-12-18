@@ -481,7 +481,7 @@ test('persists retry mutations before acknowledgement and rolls them back on sav
     foodSize: 1,
     speedModifier: 0,
     strengthModifier: -20,
-    mutationModifier: 0,
+    mutationModifier: 10,
     flavorText: '',
   };
   gameState.startNewGame(['FISH1'], [food], [food], [{
