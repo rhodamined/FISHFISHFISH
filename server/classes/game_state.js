@@ -981,7 +981,7 @@ class GameState {
       predator.variables.status = predatorDied ? 'dead' : 'Not Eating';
       if (predatorDied) {
         predator.lifeState.alive = false;
-        predator.lifeState.runs[predator.lifeState.currentRunIndex].deathCause = 'combat';
+        predator.lifeState.runs[predator.lifeState.currentRunIndex].deathCause = 'declining';
         predator.lifeState.pendingFood = null;
       }
       predator.lifeState.lastActionResult = {

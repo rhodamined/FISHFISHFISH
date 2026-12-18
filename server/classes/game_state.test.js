@@ -759,6 +759,20 @@ test('combat misses cost predator size, spared prey keeps half strength, and sta
     -2,
   );
   assert.equal(
+    starvationCombat.gameState.getPlayerLifecycle(starvationCombat.encounter.predatorId)
+      .deathCause,
+    'declining',
+  );
+  const restoredStarvationState = new GameState();
+  restoredStarvationState.restorePersistentState(
+    starvationCombat.gameState.getPersistentState(),
+  );
+  assert.equal(
+    restoredStarvationState.getPlayerLifecycle(starvationCombat.encounter.predatorId)
+      .deathCause,
+    'declining',
+  );
+  assert.equal(
     starvationCombat.gameState.continueCombatResult(
       starvationCombat.encounter.predatorId,
       starvationCombat.encounter.id,

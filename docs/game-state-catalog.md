@@ -55,10 +55,11 @@ prey escape without a check. Hear it out + Give up spares the prey and sets its
 strength to half, rounded down with a minimum of one.
 
 Whenever the predator does not eat, its strength decreases by its current fish
-size, clamped at zero. Reaching zero kills the predator. A participant who
-dies automatically acknowledges the shared matchup passage through the server
-and proceeds to `01-Death-001`; living participants wait there for the next
-dashboard **Feeding time** trigger.
+size, clamped at zero. Reaching zero kills the predator and records its death
+cause as `declining`, so `01-Death-001` displays the starvation text. A
+participant who dies automatically acknowledges the shared matchup passage
+through the server and proceeds to `01-Death-001`; living participants wait
+there for the next dashboard **Feeding time** trigger.
 
 When prey dies, the predator records the prey's fish name as an eaten item and
 adds the prey's current fish size as that item's `foodSize`. Fish size is
