@@ -348,7 +348,7 @@ progress. In Combat 1, it receives a Feeding 2 offer when one is available and
 otherwise waits for a future round. A dead prey can
 resume its combat result passage after reconnecting until it continues; after
 that, and on later mode changes, it returns to `01-Death-001`. Rejoining an
-unstarted Player ID opens `01-Fish-001`. Starting a new game resets all runs
+unstarted Player ID opens `00-Enter-Name`. Starting a new game resets all runs
 and mutation to the `StoryInit` defaults.
 
 ## Dashboard status

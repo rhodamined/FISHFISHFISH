@@ -332,7 +332,7 @@
       const hasSavedName = typeof savedName === 'string'
         && savedName.trim() !== ''
         && savedName !== 'nobody';
-      window.SugarCube.Engine.play(hasSavedName ? '01-Fish-002' : '01-Fish-001');
+      window.SugarCube.Engine.play(hasSavedName ? '01-Fish-001' : '00-Enter-Name');
       const nameInput = document.querySelector('#player-name');
       if (nameInput) nameInput.value = savedName || '';
     });

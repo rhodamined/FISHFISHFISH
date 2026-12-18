@@ -45,3 +45,19 @@ Enter code to join!
   <button id="player-id-button" type="submit">This One</button>
 </form>
 <p data-game-join-status aria-live="polite"></p>
+
+:: 00-Enter-Name
+<<set $name to "">>\
+<<set $status to "welcome">>\
+You're a little baby fish.
+So new to the world.
+
+<form id="player-name-form">\
+  <label for="player-name">What's your name?</label>
+
+  <input id="player-name" type="text" maxlength="8" placeholder="Enter name here" autofocus required>
+  <p data-player-sync-status aria-live="polite"></p>\
+  <div id="name-confirmation" class="name-confirmation">\
+    <button type="submit">That's my name!</button>
+  </div>\
+</form>\

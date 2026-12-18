@@ -33,7 +33,7 @@ function registerSocketHandlers(
   const getPlayerPassage = (playerId, mode) => {
     if (typeof gameState.getPlayerLifecycle !== 'function') return undefined;
     const lifecycle = gameState.getPlayerLifecycle(playerId);
-    if (!lifecycle?.hasStartedRun) return '01-Fish-001';
+    if (!lifecycle?.hasStartedRun) return '00-Enter-Name';
     if (!lifecycle.alive) {
       if (mode.id === 'combat-1'
         && gameState.getPlayerCombatState?.(playerId)
@@ -44,7 +44,7 @@ function registerSocketHandlers(
         ? gameState.getPlayerDeathPassage(playerId)
         : '01-Death-001';
     }
-    if (lifecycle.needsName) return '01-Fish-001';
+    if (lifecycle.needsName) return '00-Enter-Name';
     if (mode.id === 'combat-1'
       && typeof gameState.getPlayerCombatPassage === 'function') {
       return gameState.getPlayerCombatPassage(playerId);
@@ -58,7 +58,7 @@ function registerSocketHandlers(
           : status === 'Eating' ? '03-Ate-It' : '03-Did-Not-Eat';
       }
     }
-    return mode.passage || '01-Fish-002';
+    return mode.passage || '01-Fish-001';
   };
 
   // Register the per-client connection lifecycle and initial readiness event.
@@ -254,7 +254,7 @@ function registerSocketHandlers(
         }
         const passage = mode.id === 'combat-1'
           ? currentFood ? '03-Food-001' : '04-Combat-001'
-          : mode.passage || '01-Fish-002';
+          : mode.passage || '01-Fish-001';
 
         try {
           await saveGameState(gameState.getPersistentState());
@@ -347,7 +347,7 @@ function registerSocketHandlers(
         io.to('dashboard:admins').emit('dashboard:state', gameState.getDashboardState());
         const passage = mode.id === 'combat-1'
           ? currentFood ? '03-Food-001' : '04-Combat-001'
-          : mode.passage || '01-Fish-002';
+          : mode.passage || '01-Fish-001';
         acknowledge({
           ok: true,
           variables: gameState.getPlayerVariables(playerId),
@@ -666,7 +666,7 @@ function registerSocketHandlers(
             io.to(`player:${player.playerId}`).emit('game:mode:changed', {
               mode,
               food: null,
-              playerPassage: '01-Fish-001',
+              playerPassage: '00-Enter-Name',
             });
           }
         }

@@ -129,7 +129,20 @@ Enter code to join!
   
   &lt;button id=&quot;player-id-button&quot; type=&quot;submit&quot;&gt;This One&lt;/button&gt;
 &lt;/form&gt;
-&lt;p data-game-join-status aria-live=&quot;polite&quot;&gt;&lt;/p&gt;</tw-passagedata><tw-passagedata pid="3" name="00-Your-Stats" tags="" position="350,100" size="100,100">---------------------------
+&lt;p data-game-join-status aria-live=&quot;polite&quot;&gt;&lt;/p&gt;</tw-passagedata><tw-passagedata pid="3" name="00-Enter-Name" tags="" position="350,100" size="100,100">&lt;&lt;set $name to &quot;&quot;&gt;&gt;\
+&lt;&lt;set $status to &quot;welcome&quot;&gt;&gt;\
+You&#39;re a little baby fish.
+So new to the world.
+
+&lt;form id=&quot;player-name-form&quot;&gt;\
+  &lt;label for=&quot;player-name&quot;&gt;What&#39;s your name?&lt;/label&gt;
+
+  &lt;input id=&quot;player-name&quot; type=&quot;text&quot; maxlength=&quot;8&quot; placeholder=&quot;Enter name here&quot; autofocus required&gt;
+  &lt;p data-player-sync-status aria-live=&quot;polite&quot;&gt;&lt;/p&gt;\
+  &lt;div id=&quot;name-confirmation&quot; class=&quot;name-confirmation&quot;&gt;\
+    &lt;button type=&quot;submit&quot;&gt;That&#39;s my name!&lt;/button&gt;
+  &lt;/div&gt;\
+&lt;/form&gt;\</tw-passagedata><tw-passagedata pid="4" name="00-Your-Stats" tags="" position="475,100" size="100,100">---------------------------
 Your name is $name.
 
 &lt;&lt;if $strength &gt; 0&gt;&gt;\
@@ -141,12 +154,12 @@ Speed: $speed &lt;&lt;spd_diff&gt;&gt;
 Mutation: $mutation &lt;&lt;mut_diff&gt;&gt;
 Size: $size
 /* Status: $status */\
----------------------------</tw-passagedata><tw-passagedata pid="4" name="00-Eaten-Fish" tags="" position="475,100" size="100,100">~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ 
+---------------------------</tw-passagedata><tw-passagedata pid="5" name="00-Eaten-Fish" tags="" position="600,100" size="100,100">~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ 
 &lt;&lt;if $runHistory.length &gt; 0&gt;&gt;\
 You ate:\
   &lt;&lt;set _currentRun to $runHistory[$runHistory.length - 1]&gt;&gt;\
   &lt;&lt;for _i = 0; _i &lt; _currentRun.foodsEaten.length; _i++&gt;&gt;&lt;&lt;print _currentRun.foodsEaten[_i].name&gt;&gt;&lt;&lt;if _i &lt; _currentRun.foodsEaten.length - 1&gt;&gt;, &lt;&lt;/if&gt;&gt;&lt;&lt;/for&gt;&gt;\
-&lt;&lt;/if&gt;&gt;</tw-passagedata><tw-passagedata pid="5" name="01-Death-001" tags="" position="600,100" size="100,100">&lt;&lt;set $status to &quot;dead&quot;&gt;&gt;\
+&lt;&lt;/if&gt;&gt;</tw-passagedata><tw-passagedata pid="6" name="01-Death-001" tags="" position="725,100" size="100,100">&lt;&lt;set $status to &quot;dead&quot;&gt;&gt;\
 &lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
 
 You did not eat the $currentFood.name. You lost 1 strength.
@@ -156,7 +169,7 @@ You were so hungry that you died.
 
 &lt;&lt;link &quot;&gt; Try Again&quot;&gt;&gt;
   &lt;&lt;run window.FishGame.beginNewRun()&gt;&gt;
-&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="6" name="01-Death-By-Eating" tags="" position="725,100" size="100,100">&lt;&lt;set $status to &quot;dead&quot;&gt;&gt;\
+&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="7" name="01-Death-By-Eating" tags="" position="850,100" size="100,100">&lt;&lt;set $status to &quot;dead&quot;&gt;&gt;\
 &lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
 
 @@.red;You ate the $currentFood.name.@@
@@ -168,7 +181,9 @@ You were still so hungry...
 
 &lt;&lt;link &quot;&gt; Try Again&quot;&gt;&gt;
   &lt;&lt;run window.FishGame.beginNewRun()&gt;&gt;
-&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="7" name="01-Fish-New-Life" tags="" position="850,100" size="100,100">&lt;&lt;set $status to &quot;welcome&quot;&gt;&gt;\
+&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="8" name="01-Fish-001" tags="" position="975,100" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
+
+You are so hungry.</tw-passagedata><tw-passagedata pid="9" name="01-Fish-New-Life" tags="" position="1100,100" size="100,100">&lt;&lt;set $status to &quot;welcome&quot;&gt;&gt;\
 &lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
 
 Keep going.
@@ -185,22 +200,7 @@ Keep going.
 &lt;&lt;for _foodIndex = 0; _foodIndex &lt; _run.foodsEaten.length; _foodIndex++&gt;&gt;&lt;&lt;print _run.foodsEaten[_foodIndex].name&gt;&gt;&lt;&lt;if _foodIndex &lt; _run.foodsEaten.length - 1&gt;&gt;, &lt;&lt;/if&gt;&gt;&lt;&lt;/for&gt;&gt;
 &lt;&lt;set _printedRun to true&gt;&gt;\
 &lt;&lt;/if&gt;&gt;\
-&lt;&lt;/for&gt;&gt;\</tw-passagedata><tw-passagedata pid="8" name="01-Fish-001" tags="" position="975,100" size="100,100">&lt;&lt;set $name to &quot;&quot;&gt;&gt;\
-&lt;&lt;set $status to &quot;welcome&quot;&gt;&gt;\
-You&#39;re a little baby fish.
-So new to the world. 
-
-&lt;form id=&quot;player-name-form&quot;&gt;\
-  &lt;label for=&quot;player-name&quot;&gt;What&#39;s your name?&lt;/label&gt;
-
-  &lt;input id=&quot;player-name&quot; type=&quot;text&quot; maxlength=&quot;8&quot; placeholder=&quot;Enter name here&quot; autofocus required&gt;
-  &lt;p data-player-sync-status aria-live=&quot;polite&quot;&gt;&lt;/p&gt;\
-  &lt;div id=&quot;name-confirmation&quot; class=&quot;name-confirmation&quot;&gt;\
-    &lt;button type=&quot;submit&quot;&gt;That&#39;s my name!&lt;/button&gt;\
-  &lt;/div&gt;\
-&lt;/form&gt;\</tw-passagedata><tw-passagedata pid="9" name="01-Fish-002" tags="" position="1100,100" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
-
-You are so hungry.</tw-passagedata><tw-passagedata pid="10" name="02-Food-001" tags="" position="1225,100" size="100,100">&lt;&lt;set $status to &quot;hungry&quot;&gt;&gt;\
+&lt;&lt;/for&gt;&gt;\</tw-passagedata><tw-passagedata pid="10" name="02-Food-001" tags="" position="1225,100" size="100,100">&lt;&lt;set $status to &quot;hungry&quot;&gt;&gt;\
  ($currentFood.name)
 
 Is this food?

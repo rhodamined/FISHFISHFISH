@@ -347,7 +347,7 @@ test('resolves food on the server, routes death, and keeps dead players out of n
   await player.handlers.get('player:run:start')({ name: 'Fin' }, (result) => {
     response = result;
   });
-  assert.equal(response.passage, '01-Fish-002');
+  assert.equal(response.passage, '01-Fish-001');
 
   await dashboard.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
   await dashboard.handlers.get('dashboard:mode:set')({ modeId: 'feeding-1' }, () => {});
@@ -664,7 +664,7 @@ test('Feeding 2 assigns an initial offer on entry, advances unique offers by siz
     lateJoinResponse = result;
   });
   assert.equal(lateJoinResponse.mode.id, 'feeding-2');
-  assert.equal(lateJoinResponse.playerPassage, '01-Fish-001');
+  assert.equal(lateJoinResponse.playerPassage, '00-Enter-Name');
   await playerThree.handlers.get('player:run:start')({ name: 'Three' }, (result) => {
     lateJoinResponse = result;
   });

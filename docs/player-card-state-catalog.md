@@ -9,7 +9,7 @@ added or changed.
 | State | Meaning | How the player gets here | Card display | Available actions | Next states |
 |---|---|---|---|---|---|
 | `AVAILABLE` | Nobody has claimed this player slot in the current game. | A new game starts, or the slot is reset for a new game. | Show the join instructions and the Player ID. | None on the card. The player can enter the ID in the game client. | `WELCOME` when the server accepts a player's Player ID. |
-| `WELCOME` | A player has successfully claimed this slot and is entering their name or has a living fish. | The server accepts the Player ID and issues a player token. | Show `STATUS: …`, the matching numbered image, and the name. A dead fish uses `dead_<number>.png` instead of `<number>.png`; the Feeding 2 aquarium uses the same dead-fish image. | Player enters a name in passage `01-Fish-001`; updates appear live on the dashboard and are saved with the player's game variables. | Fish becomes dead when strength reaches zero; starting a new game returns the slot to `AVAILABLE`. |
+| `WELCOME` | A player has successfully claimed this slot and is entering their name or has a living fish. | The server accepts the Player ID and issues a player token. | Show `STATUS: …`, the matching numbered image, and the name. A dead fish uses `dead_<number>.png` instead of `<number>.png`; the Feeding 2 aquarium uses the same dead-fish image. | Player enters a name in passage `00-Enter-Name`; updates appear live on the dashboard and are saved with the player's game variables. | Fish becomes dead when strength reaches zero; starting a new game returns the slot to `AVAILABLE`. |
 
 Death is per fish run and does not change the player's claimed-slot or
 connection state. The server includes `dead: true` in the dashboard player
