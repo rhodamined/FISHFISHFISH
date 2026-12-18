@@ -938,12 +938,17 @@ class GameState {
 
     const predatorSizeBefore = this.getPlayerSize(predator);
     const predatorStrengthBefore = predator.variables.strength;
+    const predatorSpeedBefore = predator.variables.speed;
     const preyStrengthBefore = prey.variables.strength;
     if (encounter.outcome === 'surrendered' || encounter.outcome === 'eaten') {
       const preyRun = prey.lifeState.runs[prey.lifeState.currentRunIndex];
       const predatorRun = predator.lifeState.runs[predator.lifeState.currentRunIndex];
-      predatorRun.foodsEaten.push({ name: preyRun.name, foodSize: encounter.preySize });
+      predatorRun.foodsEaten.push({
+        name: preyRun.name,
+        foodSize: Math.floor(encounter.preySize / 4),
+      });
       this.syncPlayerSize(predator);
+      predator.variables.speed += Math.floor(encounter.preySpeed / 4);
       predator.variables.status = 'Eating';
       prey.variables.strength = 0;
       prey.variables.status = 'dead';
@@ -955,7 +960,7 @@ class GameState {
         food: null,
         changes: {
           strength: predator.variables.strength - predatorStrengthBefore,
-          speed: 0,
+          speed: predator.variables.speed - predatorSpeedBefore,
           mutation: 0,
           size: this.getPlayerSize(predator) - predatorSizeBefore,
         },
@@ -1318,7 +1323,7 @@ class GameState {
             || typeof food.name !== 'string'
             || food.name.length > 80
             || !Number.isInteger(food.foodSize)
-            || food.foodSize < 1
+            || food.foodSize < 0
         ))) {
         throw new Error('Saved player run history is invalid.');
       }

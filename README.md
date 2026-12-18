@@ -331,9 +331,9 @@ at `1`, while retaining the player's accumulated mutation. Each current-run
 food record stores its name and `foodSize` points. Fish size is derived as
 `1 + floor(sum(foodsEaten.foodSize) / 10)`: for example, totals of 0-9 points
 give size 1, 10-19 give size 2, and 20-29 give size 3. Ordinary food contributes
-its own `foodSize`; when prey is eaten, it contributes the prey's current fish
-size. The ordered food-name list is displayed in the `00-Eaten-Fish` passage
-included in the shared stats passage.
+its own `foodSize`; when prey is eaten, it contributes
+`floor(prey size / 4)` points. The ordered food-name list is displayed in the
+`00-Eaten-Fish` passage included in the shared stats passage.
 
 The server validates each food choice and persists the result before the
 client changes passage. Eating applies the food's strength, speed, and mutation
@@ -381,8 +381,12 @@ Hear it out; the prey chooses Fight, Flee, or Give up. Both choices are
 required before resolution. A failed Fight strength check or Flee speed check
 kills the prey; the prey escapes only when its relevant stat is strictly higher
 than the predator's. Hear it out lets a fighting or fleeing prey escape. Give
-up always kills the prey. Whenever the prey dies, its predator records the
-prey's name in the current run and gains size equal to the prey's size.
+up always kills the prey. When the predator eats prey, including a surrender
+or an equal-size matchup, it records the prey's name in the current run, gains
+`floor(prey speed / 4)` speed, and contributes `floor(prey size / 4)` points
+toward its derived size. The speed and actual size deltas are recorded in
+`lastActionResult` for the stat widgets; size changes only when the accumulated
+points cross a ten-point threshold.
 
 The dashboard's **Feeding time** button starts the next combat round: it
 cancels unresolved choices, selects a fresh pair, and advances Feeding 2 offers

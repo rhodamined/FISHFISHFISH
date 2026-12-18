@@ -61,12 +61,15 @@ participant who dies automatically acknowledges the shared matchup passage
 through the server and proceeds to `01-Death-001`; living participants wait
 there for the next dashboard **Feeding time** trigger.
 
-When prey dies, the predator records the prey's fish name as an eaten item and
-adds the prey's current fish size as that item's `foodSize`. Fish size is
-derived as `1 + floor(sum(currentRun.foodsEaten.foodSize) / 10)`, so the prey
-contribution is added to the predator's current-run total and size updates at
-each ten-point threshold. The prey's run is marked dead and the predator's
-size is recalculated from its current-run history. Every
+When prey is eaten or surrenders, the predator records the prey's fish name as
+an eaten item and uses `floor(prey size / 4)` as that item's `foodSize`
+contribution, including in equal-size matchups. The predator also gains
+`floor(prey speed / 4)` speed. Fish size is derived as
+`1 + floor(sum(currentRun.foodsEaten.foodSize) / 10)`, so the prey contribution
+is added to the predator's current-run total and size updates at each ten-point
+threshold. The prey's run is marked dead and the predator's size is recalculated
+from its current-run history. Combat records the effective speed and derived
+size deltas in `lastActionResult` for the stat widgets. Every
 dashboard **Feeding time** click cancels an unresolved encounter, selects a
 fresh pair, and advances the Feeding 2 size/click progression for the other
 active fish. Offers and combat state are saved before clients are notified;
@@ -153,8 +156,8 @@ defaults and fish size to `1`, matching the contract in
 eaten-food list. For the current run, fish size is server-derived as
 `1 + floor(sum(foodsEaten.foodSize) / 10)`: totals 0-9 yield size 1, 10-19
 yield size 2, 20-29 yield size 3, and so on. An ordinary eaten food contributes
-its database `foodSize`; an eaten prey contributes its current fish size. These
-contributions are stored in the ordered food records. The `00-Eaten-Fish`
+its database `foodSize`; an eaten prey contributes `floor(current fish size / 4)`.
+These contributions are stored in the ordered food records. The `00-Eaten-Fish`
 passage prints the current run's eaten foods in order. Only eaten foods apply
 their mutation modifier or enter the list; declining food is not recorded and
 instead reduces strength by the fish's current size. Strength is clamped at

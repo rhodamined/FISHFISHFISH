@@ -781,17 +781,21 @@ test('combat misses cost predator size, spared prey keeps half strength, and sta
   );
 });
 
-test('combat deaths add the prey name and size to predator history; give-up always dies', () => {
+test('combat deaths record prey bonuses; give-up always dies', () => {
   const { gameState, claims, encounter } = createCombatGame();
   const predator = gameState.players.get(encounter.predatorId);
   const prey = gameState.players.get(encounter.preyId);
-  predator.lifeState.runs[0].foodsEaten.push({ name: 'Clam', foodSize: 19 });
+  predator.lifeState.runs[0].foodsEaten = [
+    { name: 'Kelp', foodSize: 20 },
+    { name: 'Clam', foodSize: 19 },
+  ];
+  prey.lifeState.runs[0].foodsEaten = [{ name: 'Shrimp', foodSize: 30 }];
   gameState.syncPlayerSize(predator);
   gameState.syncPlayerSize(prey);
   gameState.startCombatRound([encounter.predatorId, encounter.preyId]);
   const currentEncounter = gameState.cloneCombatEncounter();
   setCombatStats(gameState, claims, currentEncounter.predatorId, { strength: 5, speed: 5 });
-  setCombatStats(gameState, claims, currentEncounter.preyId, { strength: 5, speed: 5 });
+  setCombatStats(gameState, claims, currentEncounter.preyId, { strength: 5, speed: 7 });
 
   gameState.chooseCombatAction(currentEncounter.predatorId, currentEncounter.id, 'gulp');
   const giveUp = gameState.chooseCombatAction(
@@ -801,9 +805,14 @@ test('combat deaths add the prey name and size to predator history; give-up alwa
   );
   assert.equal(giveUp.outcome, 'surrendered');
   assert.equal(gameState.isPlayerAlive(currentEncounter.preyId), false);
-  assert.equal(gameState.getPlayerVariables(currentEncounter.predatorId).size, 3);
+  assert.equal(gameState.getPlayerVariables(currentEncounter.predatorId).size, 5);
+  assert.equal(gameState.getPlayerVariables(currentEncounter.predatorId).speed, 6);
   assert.equal(
     gameState.getPlayerLifecycle(currentEncounter.predatorId).lastActionResult.changes.size,
+    1,
+  );
+  assert.equal(
+    gameState.getPlayerLifecycle(currentEncounter.predatorId).lastActionResult.changes.speed,
     1,
   );
   assert.equal(
@@ -850,9 +859,27 @@ test('combat deaths add the prey name and size to predator history; give-up alwa
   assert.equal(failedResult.outcome, 'eaten');
   assert.equal(failedFight.gameState.isPlayerAlive(failedFight.encounter.preyId), false);
   assert.equal(failedFight.gameState.getPlayerVariables(failedFight.encounter.predatorId).size, 1);
+  assert.equal(failedFight.gameState.getPlayerVariables(failedFight.encounter.predatorId).speed, 6);
   assert.equal(
     failedFight.gameState.getPlayerLifecycle(failedFight.encounter.predatorId)
       .lastActionResult.changes.size,
+    0,
+  );
+  assert.equal(
+    failedFight.gameState.getPlayerLifecycle(failedFight.encounter.predatorId)
+      .lastActionResult.changes.speed,
+    1,
+  );
+  assert.equal(
+    failedFight.gameState.getPlayerLifecycle(failedFight.encounter.predatorId)
+      .runs[0].foodsEaten.at(-1).foodSize,
+    0,
+  );
+  const restoredFailedFight = new GameState();
+  restoredFailedFight.restorePersistentState(failedFight.gameState.getPersistentState());
+  assert.equal(
+    restoredFailedFight.getPlayerLifecycle(failedFight.encounter.predatorId)
+      .runs[0].foodsEaten.at(-1).foodSize,
     0,
   );
 });

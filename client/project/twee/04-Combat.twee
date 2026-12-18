@@ -51,6 +51,12 @@ $combat.preyName strength: $combat.preyStrength
 <<else>>
   <<if $combat.role === "predator">>
     You ate $preyName.
+
+    <<str_diff_long>>\
+    <<spd_diff_long>>\
+    <<size_diff_long>>\
+
+    <<include "00-Eaten-Fish">>
   <<else>>
     $predator ate you.
   <</if>>
@@ -74,9 +80,12 @@ $combat.preyName speed: $combat.preySpeed
 <<else>>
   <<if $combat.role === "predator">>
     You ate $preyName.
+
     <<str_diff_long>>\
     <<spd_diff_long>>\
     <<size_diff_long>>\
+
+    <<include "00-Eaten-Fish">>
   <<else>>
     $predator ate you.
   <</if>>
@@ -89,7 +98,13 @@ $combat.preyName speed: $combat.preySpeed
 <<include "00-Your-Stats">>\
 
 <<if $combat.role === "predator">>
-  $preyName gave up. You ate $preyName and gained $combat.preySize size.
+  $preyName gave up. You ate $preyName.
+
+  <<str_diff_long>>\
+  <<spd_diff_long>>\
+  <<size_diff_long>>\
+
+  <<include "00-Eaten-Fish">>
 <<else>>
   You gave up. $predator ate you.
 <</if>>
@@ -116,6 +131,8 @@ $combat.preyName strength: $combat.preyStrength
     <<str_diff_long>>\
     <<spd_diff_long>>\
     <<size_diff_long>>\
+
+    <<include "00-Eaten-Fish">>
   <<else>>
     $predator ate you.
   <</if>>
@@ -143,6 +160,8 @@ $combat.preyName speed: $combat.preySpeed
     <<str_diff_long>>\
     <<spd_diff_long>>\
     <<size_diff_long>>\
+
+    <<include "00-Eaten-Fish">>
   <<else>>
     YYou're too slow. $predator ate you.
   <</if>>
@@ -156,9 +175,12 @@ $combat.preyName speed: $combat.preySpeed
 
 <<if $combat.role === "predator">>
   $preyName gave up. You ate $preyName.
+  
   <<str_diff_long>>\
   <<spd_diff_long>>\
   <<size_diff_long>>\
+
+  <<include "00-Eaten-Fish">>
 <<else>>
   You gave up. $predator ate you.
 <</if>>
