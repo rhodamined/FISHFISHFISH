@@ -137,8 +137,11 @@ The `00-Eaten-Fish` passage prints the current run's eaten foods in order. Only 
 their mutation modifier or enter the list; declining food is not recorded.
 
 When a food choice leaves strength at or below zero, the server clamps
-strength to zero, marks the active fish dead, saves the result, and routes the
-player to `01-Death-001`. The lifecycle response includes copied structured
+strength to zero, marks the active fish dead, and saves the death cause on the
+run. Eating a food that drops strength to zero routes to `01-Death-By-Eating`;
+declining food and combat deaths route to `01-Death-001`. For an eating death,
+the server persists a snapshot of the fatal food so the passage can show its
+details again after reconnecting. The lifecycle response includes copied structured
 run records (`name` and `foodsEaten`); it does not include preformatted
 history text. The client stores these records in `$runHistory` and the passage
 renders them newest-first as `fish name: food, food`, with runs separated by a

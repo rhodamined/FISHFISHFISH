@@ -363,7 +363,7 @@ test('resolves food on the server, routes death, and keeps dead players out of n
     runs: response.lifecycle.runs,
   }, {
     ok: true,
-    passage: '01-Death-001',
+    passage: '01-Death-By-Eating',
     dead: true,
     strength: 0,
     mutation: 2,
@@ -397,7 +397,8 @@ test('resolves food on the server, routes death, and keeps dead players out of n
   }, (result) => {
     response = result;
   });
-  assert.equal(response.playerPassage, '01-Death-001');
+  assert.equal(response.playerPassage, '01-Death-By-Eating');
+  assert.deepEqual(response.currentFood, food);
   assert.deepEqual(response.lifecycle.runs, [
     { name: 'Fin', foodsEaten: [{ name: 'Sharp Kelp', sizeGain: 1 }] },
   ]);

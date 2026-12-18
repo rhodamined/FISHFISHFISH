@@ -309,8 +309,10 @@ displayed in the `00-Eaten-Fish` passage included in the shared stats passage.
 Eating food applies its strength, speed, and mutation modifiers and records its
 name and size contribution in that run; declining food is not recorded as
 eaten. The server handles the choice and saves the result before the client
-shows it. When strength reaches `0` or lower, it is clamped to `0`, the run is
-marked dead, and the client immediately enters `01-Death-001`. The death
+shows it. When strength reaches `0` or lower, it is clamped to `0` and the run
+is marked dead. If eating caused the death, the client enters
+`01-Death-By-Eating`; if declining food caused it, the client enters
+`01-Death-001`. The death
 passage shows each run newest-first as `fish name: food, food`; runs are
 separated by a line containing `---`. A run with no foods eaten still shows
 its fish name and colon, with the food list left blank. The server retains run

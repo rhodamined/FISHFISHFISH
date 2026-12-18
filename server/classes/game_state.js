@@ -837,6 +837,7 @@ class GameState {
       prey.variables.strength = 0;
       prey.variables.status = 'dead';
       prey.lifeState.alive = false;
+      prey.lifeState.runs[prey.lifeState.currentRunIndex].deathCause = 'combat';
       prey.lifeState.pendingFood = null;
     }
     encounter.status = (
@@ -975,6 +976,8 @@ class GameState {
       runs: lifeState.runs.map((run) => ({
         name: run.name,
         foodsEaten: run.foodsEaten.map((food) => ({ ...food })),
+        deathCause: run.deathCause,
+        deathFood: run.deathFood ? { ...run.deathFood } : null,
       })),
       currentRunIndex: lifeState.currentRunIndex,
       alive: lifeState.alive,
@@ -998,7 +1001,14 @@ class GameState {
       const hasSavedRun = hasSavedName;
       return {
         mutation: variables.mutation,
-        runs: hasSavedRun ? [{ name: variables.name.trim(), foodsEaten: [] }] : [],
+        runs: hasSavedRun
+          ? [{
+            name: variables.name.trim(),
+            foodsEaten: [],
+            deathCause: null,
+            deathFood: null,
+          }]
+          : [],
         currentRunIndex: hasSavedRun ? 0 : null,
         alive: hasSavedRun && variables.status !== 'dead' && variables.strength > 0,
         pendingFood: null,
@@ -1027,6 +1037,11 @@ class GameState {
         || typeof run.name !== 'string'
         || (run.name.trim() === '' && !currentRunMayBeUnnamed)
         || run.name.length > 80
+        || !(run.deathCause === undefined || run.deathCause === null
+          || ['eating', 'declining', 'combat'].includes(run.deathCause))
+        || !(run.deathFood === undefined || run.deathFood === null
+          || (run.deathFood && typeof run.deathFood === 'object'
+            && !Array.isArray(run.deathFood)))
         || !Array.isArray(run.foodsEaten)
         || run.foodsEaten.some((food) => (
           typeof food === 'string'
@@ -1048,6 +1063,10 @@ class GameState {
             ? { name: food, sizeGain: 1 }
             : { name: food.name, sizeGain: food.sizeGain }
         )),
+        deathCause: run.deathCause ?? null,
+        deathFood: run.deathFood
+          ? this.normalizeFoodDatabase([run.deathFood])[0]
+          : null,
       };
     });
 
@@ -1064,6 +1083,11 @@ class GameState {
         throw new Error('Saved retry run is missing its original fish name.');
       }
       runs[currentRunIndex].name = `${originalName} ${currentRunIndex + 1}`;
+    }
+    if (runs.some((run) => (
+      run.deathCause === 'eating' && !run.deathFood
+    ))) {
+      throw new Error('Saved eating death is missing its food details.');
     }
 
     let pendingFood = null;
@@ -1116,7 +1140,26 @@ class GameState {
         name: run.name,
         foodsEaten: run.foodsEaten.map((food) => ({ ...food })),
       })),
+      deathCause: lifeState.currentRunIndex === null
+        ? null
+        : lifeState.runs[lifeState.currentRunIndex].deathCause ?? null,
+      deathFood: lifeState.currentRunIndex === null
+        ? null
+        : lifeState.runs[lifeState.currentRunIndex].deathFood
+          ? { ...lifeState.runs[lifeState.currentRunIndex].deathFood }
+          : null,
     };
+  }
+
+  // Select the death passage from the cause recorded on the current run.
+  getPlayerDeathPassage(playerId) {
+    playerId = this.findPlayerId(playerId);
+    if (!playerId) return '01-Death-001';
+    const lifeState = this.players.get(playerId).lifeState;
+    if (lifeState.currentRunIndex === null) return '01-Death-001';
+    return lifeState.runs[lifeState.currentRunIndex].deathCause === 'eating'
+      ? '01-Death-By-Eating'
+      : '01-Death-001';
   }
 
   getPlayerRunSnapshot(playerId) {
@@ -1156,7 +1199,12 @@ class GameState {
       && normalizedName.length > 8)) {
       return { ok: false, error: 'invalid_name' };
     }
-    player.lifeState.runs.push({ name: normalizedName, foodsEaten: [] });
+    player.lifeState.runs.push({
+      name: normalizedName,
+      foodsEaten: [],
+      deathCause: null,
+      deathFood: null,
+    });
     player.lifeState.currentRunIndex = player.lifeState.runs.length - 1;
     player.lifeState.alive = true;
     player.lifeState.pendingFood = null;
@@ -1182,7 +1230,12 @@ class GameState {
     if (player.lifeState.runs.length > 0 && !player.lifeState.runs[0].name) {
       return { ok: false, error: 'initial_name_required' };
     }
-    player.lifeState.runs.push({ name: runName, foodsEaten: [] });
+    player.lifeState.runs.push({
+      name: runName,
+      foodsEaten: [],
+      deathCause: null,
+      deathFood: null,
+    });
     player.lifeState.currentRunIndex = player.lifeState.runs.length - 1;
     player.lifeState.alive = true;
     player.lifeState.pendingFood = null;
@@ -1286,13 +1339,16 @@ class GameState {
       player.variables.strength = 0;
       player.variables.status = 'dead';
       player.lifeState.alive = false;
+      const currentRun = player.lifeState.runs[player.lifeState.currentRunIndex];
+      currentRun.deathCause = action === 'eat' ? 'eating' : 'declining';
+      currentRun.deathFood = action === 'eat' ? food : null;
     } else {
       player.variables.status = action === 'eat' ? 'Eating' : 'Not Eating';
     }
 
     const isDead = !player.lifeState.alive;
     const passage = isDead
-      ? '01-Death-001'
+      ? this.getPlayerDeathPassage(playerId)
       : pendingFood.modeId === 'feeding-1'
         ? action === 'eat' ? '02-Ate-It' : '02-Did-Not-Eat'
         : action === 'eat' ? '03-Ate-It' : '03-Did-Not-Eat';

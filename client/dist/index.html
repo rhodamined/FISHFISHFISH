@@ -144,6 +144,8 @@ You ate:\
 &lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 Keep going.
 
+
+
 ---
 &lt;&lt;set _printedRun to false&gt;&gt;\
 &lt;&lt;for _i = $runHistory.length - 2; _i &gt;= 0; _i--&gt;&gt;\
@@ -172,11 +174,38 @@ So new to the world.
 You are so hungry.</tw-passagedata><tw-passagedata pid="9" name="01-Death-001" tags="" position="1100,100" size="100,100">&lt;&lt;set $status to &quot;dead&quot;&gt;&gt;\
 &lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
 
+You did not eat the $currentFood.name. You lost 1 strength.
+
 You were so hungry that you died.
+
 
 &lt;&lt;link &quot;&gt; Try Again&quot;&gt;&gt;
   &lt;&lt;run window.FishGame.beginNewRun()&gt;&gt;
-&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="10" name="02-Food-001" tags="" position="1225,100" size="100,100">&lt;&lt;set $status to &quot;hungry&quot;&gt;&gt;\
+&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="10" name="01-Death-By-Eating" tags="" position="1225,100" size="100,100">&lt;&lt;set $status to &quot;dead&quot;&gt;&gt;\
+&lt;&lt;set _str to Math.abs($currentFood.strengthModifier)&gt;&gt;\
+&lt;&lt;set _spd to Math.abs($currentFood.speedModifier)&gt;&gt;\
+&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
+
+You ate the $currentFood.name. \
+&lt;&lt;if $currentFood.strengthModifier &lt; 0&gt;&gt;\
+  You lost _str strength.\
+  &lt;&lt;elseif $currentFood.strengthModifier &gt; 0&gt;&gt;\
+  You gained _str strength.\
+&lt;&lt;/if&gt;&gt;\
+&lt;&lt;if $currentFood.speedModifier &lt; 0&gt;&gt;\
+  You lost _spd speed.\
+  &lt;&lt;elseif $currentFood.speedModifier &gt; 0&gt;&gt;\
+  You gained _spd speed.\
+&lt;&lt;/if&gt;&gt;
+
+The $currentFood.name killed you. 
+
+You were still so hungry...
+
+
+&lt;&lt;link &quot;&gt; Try Again&quot;&gt;&gt;
+  &lt;&lt;run window.FishGame.beginNewRun()&gt;&gt;
+&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="11" name="02-Food-001" tags="" position="100,225" size="100,100">&lt;&lt;set $status to &quot;hungry&quot;&gt;&gt;\
  ($currentFood.name)
 
 Is this food?
@@ -186,7 +215,7 @@ Is this food?
 &lt;&lt;/link&gt;&gt;
 &lt;&lt;link &quot;&gt;Don&#39;t eat this&quot;&gt;&gt;
   &lt;&lt;run window.FishGame.resolveFood(&quot;decline&quot;)&gt;&gt;
-&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="11" name="02-Ate-It" tags="" position="100,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="12" name="02-Ate-It" tags="" position="225,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 &lt;&lt;set _str to Math.abs($currentFood.strengthModifier)&gt;&gt;\
 &lt;&lt;set _spd to Math.abs($currentFood.speedModifier)&gt;&gt;\
 
@@ -203,16 +232,18 @@ You ate the $currentFood.name. \
 &lt;&lt;/if&gt;&gt;
 
 &lt;div class=&quot;inside-thoughts&quot;&gt;//$currentFood.flavorText//&lt;/div&gt;
-/* Mutation modifier: $currentFood.mutationModifier */
-
-&lt;&lt;include &quot;00-Eaten-Fish&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="12" name="02-Did-Not-Eat" tags="" position="225,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
-You did not eat the $currentFood.name. You lost 1 strength.
 
 You are so hungry.
+/* Mutation modifier: $currentFood.mutationModifier */
+
+&lt;&lt;include &quot;00-Eaten-Fish&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="13" name="02-Did-Not-Eat" tags="" position="350,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+You did not eat the $currentFood.name.
+
+You are so hungry, you lost 1 strength.
 
 
 
-&lt;&lt;include &quot;00-Eaten-Fish&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="13" name="03-Food-001" tags="" position="350,225" size="100,100">&lt;&lt;set $status to &quot;hungry&quot;&gt;&gt;\
+&lt;&lt;include &quot;00-Eaten-Fish&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="14" name="03-Food-001" tags="" position="475,225" size="100,100">&lt;&lt;set $status to &quot;hungry&quot;&gt;&gt;\
  ($currentFood.name)
 
 Is this food?
@@ -222,7 +253,7 @@ Is this food?
 &lt;&lt;/link&gt;&gt;
 &lt;&lt;link &quot;&gt;Don&#39;t eat this&quot;&gt;&gt;
   &lt;&lt;run window.FishGame.resolveFood(&quot;decline&quot;)&gt;&gt;
-&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="14" name="03-Ate-It" tags="" position="475,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="15" name="03-Ate-It" tags="" position="600,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 &lt;&lt;set _str to Math.abs($currentFood.strengthModifier)&gt;&gt;\
 &lt;&lt;set _spd to Math.abs($currentFood.speedModifier)&gt;&gt;\
 
@@ -240,23 +271,23 @@ You ate the $currentFood.name.
 &lt;&lt;/if&gt;&gt;
 
 &lt;div class=&quot;inside-thoughts&quot;&gt;//$currentFood.flavorText//&lt;/div&gt;
-/* Mutation modifier: $currentFood.mutationModifier */
-
-&lt;&lt;include &quot;00-Eaten-Fish&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="15" name="03-Did-Not-Eat" tags="" position="600,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
-You did not eat the $currentFood.name.
-
-You lost 1 strength.
 
 You are so hungry.
+/* Mutation modifier: $currentFood.mutationModifier */
 
-&lt;&lt;include &quot;00-Eaten-Fish&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="16" name="04-Combat-001" tags="" position="725,225" size="100,100">&lt;&lt;set $status to &quot;combat 1&quot;&gt;&gt;
+&lt;&lt;include &quot;00-Eaten-Fish&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="16" name="03-Did-Not-Eat" tags="" position="725,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+You did not eat the $currentFood.name.
+
+You are so hungry, you lost 1 strength.
+
+&lt;&lt;include &quot;00-Eaten-Fish&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="17" name="04-Combat-001" tags="" position="850,225" size="100,100">&lt;&lt;set $status to &quot;combat 1&quot;&gt;&gt;
 
 You are waiting for the next combat round.
 
-&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="17" name="04-Combat-New-Life-001" tags="" position="850,225" size="100,100">&lt;&lt;set $status to &quot;combat 1&quot;&gt;&gt;\
+&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="18" name="04-Combat-New-Life-001" tags="" position="975,225" size="100,100">&lt;&lt;set $status to &quot;combat 1&quot;&gt;&gt;\
 &lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
 
-Your new fish is ready, but combat for new lives is not available yet.</tw-passagedata><tw-passagedata pid="18" name="04-Predator-001" tags="" position="975,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+Your new fish is ready, but combat for new lives is not available yet.</tw-passagedata><tw-passagedata pid="19" name="04-Predator-001" tags="" position="1100,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
 You see a smaller fish. Its name is $otherFishName.
 
@@ -264,15 +295,15 @@ You are so hungry.
 
 &lt;&lt;link &quot;Gulp it&quot;&gt;&gt;&lt;&lt;run window.FishGame.chooseCombatAction(&quot;gulp&quot;)&gt;&gt;&lt;&lt;/link&gt;&gt;
 &lt;&lt;link &quot;Slurp it&quot;&gt;&gt;&lt;&lt;run window.FishGame.chooseCombatAction(&quot;slurp&quot;)&gt;&gt;&lt;&lt;/link&gt;&gt;
-&lt;&lt;link &quot;Hear it out&quot;&gt;&gt;&lt;&lt;run window.FishGame.chooseCombatAction(&quot;hear-it-out&quot;)&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="19" name="04-Prey-001" tags="" position="1100,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+&lt;&lt;link &quot;Hear it out&quot;&gt;&gt;&lt;&lt;run window.FishGame.chooseCombatAction(&quot;hear-it-out&quot;)&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="20" name="04-Prey-001" tags="" position="1225,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
 $predator is going to eat you.
 
 &lt;&lt;link &quot;Fight&quot;&gt;&gt;&lt;&lt;run window.FishGame.chooseCombatAction(&quot;fight&quot;)&gt;&gt;&lt;&lt;/link&gt;&gt;
 &lt;&lt;link &quot;Flee&quot;&gt;&gt;&lt;&lt;run window.FishGame.chooseCombatAction(&quot;flee&quot;)&gt;&gt;&lt;&lt;/link&gt;&gt;
-&lt;&lt;link &quot;Give up&quot;&gt;&gt;&lt;&lt;run window.FishGame.chooseCombatAction(&quot;give-up&quot;)&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="20" name="04-Combat-Waiting-001" tags="" position="1225,225" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+&lt;&lt;link &quot;Give up&quot;&gt;&gt;&lt;&lt;run window.FishGame.chooseCombatAction(&quot;give-up&quot;)&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="21" name="04-Combat-Waiting-001" tags="" position="100,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
-Your choice is recorded. Waiting for the other fish.</tw-passagedata><tw-passagedata pid="21" name="04-Combat-Check-001" tags="" position="100,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+Your choice is recorded. Waiting for the other fish.</tw-passagedata><tw-passagedata pid="22" name="04-Combat-Check-001" tags="" position="225,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
 &lt;&lt;if $combat.preyChoice === &quot;fight&quot;&gt;&gt;
   The strength check:
@@ -290,21 +321,21 @@ Your choice is recorded. Waiting for the other fish.</tw-passagedata><tw-passage
   The smaller fish is eaten.
 &lt;&lt;/if&gt;&gt;
 
-&lt;&lt;link &quot;Continue&quot;&gt;&gt;&lt;&lt;run window.FishGame.continueCombat()&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="22" name="04-Predator-Surrendered-001" tags="" position="225,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+&lt;&lt;link &quot;Continue&quot;&gt;&gt;&lt;&lt;run window.FishGame.continueCombat()&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="23" name="04-Predator-Surrendered-001" tags="" position="350,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
-$preyName gave up. You ate $preyName and gained $combat.preySize size.</tw-passagedata><tw-passagedata pid="23" name="04-Predator-Eaten-001" tags="" position="350,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+$preyName gave up. You ate $preyName and gained $combat.preySize size.</tw-passagedata><tw-passagedata pid="24" name="04-Predator-Eaten-001" tags="" position="475,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
-$preyName could not escape. You ate $preyName and gained $combat.preySize size.</tw-passagedata><tw-passagedata pid="24" name="04-Predator-Escaped-001" tags="" position="475,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+$preyName could not escape. You ate $preyName and gained $combat.preySize size.</tw-passagedata><tw-passagedata pid="25" name="04-Predator-Escaped-001" tags="" position="600,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
-$preyName got away.</tw-passagedata><tw-passagedata pid="25" name="04-Prey-Surrendered-001" tags="" position="600,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+$preyName got away.</tw-passagedata><tw-passagedata pid="26" name="04-Prey-Surrendered-001" tags="" position="725,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
 You gave up. $predator ate you.
 
-&lt;&lt;link &quot;Continue&quot;&gt;&gt;&lt;&lt;goto &quot;01-Death-001&quot;&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="26" name="04-Prey-Eaten-001" tags="" position="725,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+&lt;&lt;link &quot;Continue&quot;&gt;&gt;&lt;&lt;goto &quot;01-Death-001&quot;&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="27" name="04-Prey-Eaten-001" tags="" position="850,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
 You lost the combat check. $predator ate you.
 
-&lt;&lt;link &quot;Continue&quot;&gt;&gt;&lt;&lt;goto &quot;01-Death-001&quot;&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="27" name="04-Prey-Escaped-001" tags="" position="850,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
+&lt;&lt;link &quot;Continue&quot;&gt;&gt;&lt;&lt;goto &quot;01-Death-001&quot;&gt;&gt;&lt;&lt;/link&gt;&gt;</tw-passagedata><tw-passagedata pid="28" name="04-Prey-Escaped-001" tags="" position="975,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;
 
 You got away from $predator.
 

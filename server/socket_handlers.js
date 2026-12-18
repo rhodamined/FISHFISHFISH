@@ -40,7 +40,9 @@ function registerSocketHandlers(
         && typeof gameState.getPlayerCombatPassage === 'function') {
         return gameState.getPlayerCombatPassage(playerId);
       }
-      return '01-Death-001';
+      return typeof gameState.getPlayerDeathPassage === 'function'
+        ? gameState.getPlayerDeathPassage(playerId)
+        : '01-Death-001';
     }
     if (lifecycle.needsName) return '01-Fish-001';
     if (mode.id === 'combat-1'
@@ -1037,7 +1039,7 @@ function registerSocketHandlers(
           ? getPlayerPassage(claim.playerId, mode.mode)
           : undefined;
         const currentFood = lifecycle?.hasStartedRun && !lifecycle.alive
-          ? null
+          ? lifecycle.deathCause === 'eating' ? lifecycle.deathFood : null
           : getPlayerModeFood(claim.playerId, mode.mode?.id);
         acknowledge({
           ok: true,

@@ -147,7 +147,7 @@ test('tracks death, structured run history, and persistent mutation', () => {
   for (const [index, expectedPassage] of [
     [0, '02-Ate-It'],
     [1, '02-Ate-It'],
-    [2, '01-Death-001'],
+    [2, '01-Death-By-Eating'],
   ]) {
     const food = gameState.chooseFoodForFeeding();
     gameState.setPlayerPendingFood('FISH1', 'feeding-1', food);
@@ -172,6 +172,9 @@ test('tracks death, structured run history, and persistent mutation', () => {
   ]);
   assert.equal(gameState.getPlayerVariables('FISH1').size, 4);
   assert.equal(gameState.isPlayerAlive('FISH1'), false);
+  assert.equal(gameState.getPlayerLifecycle('FISH1').deathCause, 'eating');
+  assert.equal(gameState.getPlayerLifecycle('FISH1').deathFood.name, 'Puffer');
+  assert.equal(gameState.getPlayerDeathPassage('FISH1'), '01-Death-By-Eating');
   gameState.setPlayerVariables('FISH1', claim.playerToken, {
     name: 'Bubbles',
     strength: 12,
@@ -222,6 +225,36 @@ test('tracks death, structured run history, and persistent mutation', () => {
   assert.equal(restored.getPlayerVariables('FISH1').mutation, 2);
   assert.equal(restored.isPlayerAlive('FISH1'), true);
   assert.equal(restored.getPlayerPendingFood('FISH1').food.name, offer.name);
+});
+
+test('declining food deaths use the ordinary death passage and persist their cause', () => {
+  const gameState = new GameState();
+  const food = {
+    name: 'Tiny Shrimp',
+    foodSize: 1,
+    speedModifier: 0,
+    strengthModifier: 0,
+    mutationModifier: 0,
+    flavorText: '',
+  };
+  gameState.startNewGame(['FISH1'], [food]);
+  gameState.startPlayerRun('FISH1', 'Fin');
+  const player = gameState.players.get('FISH1');
+  player.variables.strength = 1;
+  gameState.setMode('feeding-1');
+  const offer = gameState.chooseFoodForFeeding();
+  gameState.setPlayerPendingFood('FISH1', 'feeding-1', offer);
+
+  const result = gameState.resolvePlayerFood('FISH1', 'decline', offer);
+  assert.equal(result.passage, '01-Death-001');
+  assert.equal(gameState.getPlayerLifecycle('FISH1').deathCause, 'declining');
+  assert.equal(gameState.getPlayerLifecycle('FISH1').deathFood, null);
+  assert.equal(gameState.getPlayerDeathPassage('FISH1'), '01-Death-001');
+
+  const restored = new GameState();
+  restored.restorePersistentState(gameState.getPersistentState());
+  assert.equal(restored.getPlayerDeathPassage('FISH1'), '01-Death-001');
+  assert.equal(restored.getPlayerLifecycle('FISH1').deathCause, 'declining');
 });
 
 test('returns run history as independent structured data', () => {

@@ -38,7 +38,7 @@ You are so hungry.
 
 :: 02-Did-Not-Eat
 <<include "00-Your-Stats">>
-You did not eat the $currentFood.name. 
+You did not eat the $currentFood.name.
 
 You are so hungry, you lost 1 strength.
 
