@@ -23,7 +23,32 @@ You are so hungry.
 <<set $status to "dead">>\
 <<include "00-Your-Stats">>\
 
+You did not eat the $currentFood.name. You lost 1 strength.
+
 You were so hungry that you died.
+
+<<link "> Try Again">>
+  <<run window.FishGame.beginNewRun()>>
+<</link>>
+
+
+:: 01-Death-By-Eating
+<<set $status to "dead">>\
+<<include "00-Your-Stats">>\
+
+You ate the $currentFood.name. \
+<<if $currentFood.strengthModifier < 0>>\
+  You lost _str strength.\
+  <<elseif $currentFood.strengthModifier > 0>>\
+  You gained _str strength.\
+<</if>>\
+<<if $currentFood.speedModifier < 0>>\
+  You lost _spd speed.\
+  <<elseif $currentFood.speedModifier > 0>>\
+  You gained _spd speed.\
+<</if>>
+
+The $currentFood.name killed you. You were so hungry. 
 
 <<link "> Try Again">>
   <<run window.FishGame.beginNewRun()>>

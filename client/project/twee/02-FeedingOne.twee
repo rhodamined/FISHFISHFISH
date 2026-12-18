@@ -30,14 +30,18 @@ You ate the $currentFood.name. \
 <</if>>
 
 <div class="inside-thoughts">//$currentFood.flavorText//</div>
+
+You are so hungry.
 /* Mutation modifier: $currentFood.mutationModifier */
 
 <<include "00-Eaten-Fish">>
 
 :: 02-Did-Not-Eat
 <<include "00-Your-Stats">>
-You did not eat the $currentFood.name. You lost 1 strength.
+You did not eat the $currentFood.name. 
 
-You are so hungry.
+You are so hungry, you lost 1 strength.
+
+
 
 <<include "00-Eaten-Fish">>

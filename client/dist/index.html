@@ -135,8 +135,9 @@ Speed: $speed
 Size: $size
 /* Mutation: $mutation */\
 /* Status: $status */\
----------------------------</tw-passagedata><tw-passagedata pid="4" name="00-Inventory" tags="" position="475,100" size="100,100"></tw-passagedata><tw-passagedata pid="5" name="00-Eaten-Fish" tags="" position="600,100" size="100,100">You ate:\
+---------------------------</tw-passagedata><tw-passagedata pid="4" name="00-Inventory" tags="" position="475,100" size="100,100"></tw-passagedata><tw-passagedata pid="5" name="00-Eaten-Fish" tags="" position="600,100" size="100,100">~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ 
 &lt;&lt;if $runHistory.length &gt; 0&gt;&gt;\
+You ate:\
   &lt;&lt;set _currentRun to $runHistory[$runHistory.length - 1]&gt;&gt;\
   &lt;&lt;for _i = 0; _i &lt; _currentRun.foodsEaten.length; _i++&gt;&gt;&lt;&lt;print _currentRun.foodsEaten[_i].name&gt;&gt;&lt;&lt;if _i &lt; _currentRun.foodsEaten.length - 1&gt;&gt;, &lt;&lt;/if&gt;&gt;&lt;&lt;/for&gt;&gt;\
 &lt;&lt;/if&gt;&gt;</tw-passagedata><tw-passagedata pid="6" name="01-Fish-New-Life" tags="" position="725,100" size="100,100">&lt;&lt;set $status to &quot;welcome&quot;&gt;&gt;\
@@ -208,6 +209,8 @@ You ate the $currentFood.name. \
 You did not eat the $currentFood.name. You lost 1 strength.
 
 You are so hungry.
+
+
 
 &lt;&lt;include &quot;00-Eaten-Fish&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="13" name="03-Food-001" tags="" position="350,225" size="100,100">&lt;&lt;set $status to &quot;hungry&quot;&gt;&gt;\
  ($currentFood.name)
