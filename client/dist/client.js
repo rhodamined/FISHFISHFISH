@@ -283,11 +283,13 @@
     if (!variables) return;
     if (Number.isInteger(lifecycle.mutation)) variables.mutation = lifecycle.mutation;
     variables.deathCause = lifecycle.deathCause ?? null;
-    variables.foodResult = lifecycle.lastFoodResult
+    variables.lastActionResult = lifecycle.lastActionResult
       ? {
-        action: lifecycle.lastFoodResult.action,
-        food: { ...lifecycle.lastFoodResult.food },
-        changes: { ...lifecycle.lastFoodResult.changes },
+        action: lifecycle.lastActionResult.action,
+        food: lifecycle.lastActionResult.food
+          ? { ...lifecycle.lastActionResult.food }
+          : null,
+        changes: { ...lifecycle.lastActionResult.changes },
       }
       : null;
     if (Array.isArray(lifecycle.runs)) {

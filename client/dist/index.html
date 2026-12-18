@@ -111,7 +111,7 @@ var LZString={_keyStr:"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01234
 &lt;&lt;set $mutation to 0&gt;&gt;
 &lt;&lt;set $status to &quot;welcome&quot;&gt;&gt;
 &lt;&lt;set $currentFood to null&gt;&gt;
-&lt;&lt;set $foodResult to null&gt;&gt;
+&lt;&lt;set $lastActionResult to null&gt;&gt;
 &lt;&lt;set $deathCause to null&gt;&gt;
 &lt;&lt;set $runHistory to []&gt;&gt;</tw-passagedata><tw-passagedata pid="2" name="Start" tags="" position="225,100" size="100,100">&lt;pre&gt;&gt;&lt;((&quot;&gt;  &gt;&lt;((&quot;&gt;  &gt;&lt;((&quot;&gt; &lt;/pre&gt;
 
@@ -153,7 +153,7 @@ Your name is $name.
 &lt;&lt;/if&gt;&gt;\
 Speed: $speed &lt;&lt;spd_diff&gt;&gt;
 Mutation: $mutation &lt;&lt;mut_diff&gt;&gt;
-Size: $size
+Size: $size &lt;&lt;size_diff&gt;&gt;
 /* Status: $status */\
 ---------------------------</tw-passagedata><tw-passagedata pid="5" name="00-Eaten-Fish" tags="" position="600,100" size="100,100">~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ 
 &lt;&lt;if $runHistory.length &gt; 0&gt;&gt;\
@@ -164,7 +164,7 @@ You ate:\
 &lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
 
 &lt;&lt;if $deathCause is &quot;declining&quot;&gt;&gt;\
-You did not eat the $currentFood.name. You lost &lt;&lt;print -$foodResult.changes.strength&gt;&gt; strength.
+You did not eat the $currentFood.name. You lost &lt;&lt;print -$lastActionResult.changes.strength&gt;&gt; strength.
 
 You were so hungry that you died.
 &lt;&lt;else&gt;&gt;\
@@ -320,11 +320,11 @@ You got away from $predator.
 &gt; Fight
 &gt; Flee
 &gt; Give up</tw-passagedata><tw-passagedata pid="28" name="99-Widgets" tags="widget" position="975,350" size="100,100">&lt;&lt;widget &quot;str_diff&quot;&gt;&gt;\
-&lt;&lt;if $foodResult&gt;&gt;\
-&lt;&lt;if $foodResult.changes.strength &lt; 0&gt;&gt;\
-    @@.red;($foodResult.changes.strength)@@\
-  &lt;&lt;elseif $foodResult.changes.strength &gt; 0&gt;&gt;\
-    @@.green;(+$foodResult.changes.strength)@@\
+&lt;&lt;if $lastActionResult&gt;&gt;\
+&lt;&lt;if $lastActionResult.changes.strength &lt; 0&gt;&gt;\
+    @@.red;($lastActionResult.changes.strength)@@\
+  &lt;&lt;elseif $lastActionResult.changes.strength &gt; 0&gt;&gt;\
+    @@.green;(+$lastActionResult.changes.strength)@@\
   &lt;&lt;else&gt;&gt;\
     @@.gray;(0)@@\
 &lt;&lt;/if&gt;&gt;\
@@ -333,26 +333,39 @@ You got away from $predator.
 
 
 &lt;&lt;widget &quot;spd_diff&quot;&gt;&gt;\
-&lt;&lt;if $foodResult&gt;&gt;\
-&lt;&lt;if $foodResult.changes.speed &lt; 0&gt;&gt;\
-    @@.red;($foodResult.changes.speed)@@\
-  &lt;&lt;elseif $foodResult.changes.speed &gt; 0&gt;&gt;\
-    @@.green;(+$foodResult.changes.speed)@@\
+&lt;&lt;if $lastActionResult&gt;&gt;\
+&lt;&lt;if $lastActionResult.changes.speed &lt; 0&gt;&gt;\
+    @@.red;($lastActionResult.changes.speed)@@\
+  &lt;&lt;elseif $lastActionResult.changes.speed &gt; 0&gt;&gt;\
+    @@.green;(+$lastActionResult.changes.speed)@@\
   &lt;&lt;else&gt;&gt;\
-    @@.gray;(0)@@\
+    /* @@.gray;(0)@@\ */\
 &lt;&lt;/if&gt;&gt;\
 &lt;&lt;/if&gt;&gt;\
 &lt;&lt;/widget&gt;&gt;
 
 
 &lt;&lt;widget &quot;mut_diff&quot;&gt;&gt;\
-&lt;&lt;if $foodResult&gt;&gt;\
-&lt;&lt;if $foodResult.changes.mutation &lt; 0&gt;&gt;\
-    @@.red;($foodResult.changes.mutation)@@\
-  &lt;&lt;elseif $foodResult.changes.mutation &gt; 0&gt;&gt;\
-    @@.green;(+$foodResult.changes.mutation)@@\
+&lt;&lt;if $lastActionResult&gt;&gt;\
+&lt;&lt;if $lastActionResult.changes.mutation &lt; 0&gt;&gt;\
+    @@.red;($lastActionResult.changes.mutation)@@\
+  &lt;&lt;elseif $lastActionResult.changes.mutation &gt; 0&gt;&gt;\
+    @@.green;(+$lastActionResult.changes.mutation)@@\
   &lt;&lt;else&gt;&gt;\
-    @@.gray;(0)@@\
+    /* @@.gray;(0)@@\ */\
+&lt;&lt;/if&gt;&gt;\
+&lt;&lt;/if&gt;&gt;\
+&lt;&lt;/widget&gt;&gt;
+
+
+&lt;&lt;widget &quot;size_diff&quot;&gt;&gt;\
+&lt;&lt;if $lastActionResult&gt;&gt;\
+&lt;&lt;if $lastActionResult.changes.size &lt; 0&gt;&gt;\
+    @@.red;($lastActionResult.changes.size)@@\
+  &lt;&lt;elseif $lastActionResult.changes.size &gt; 0&gt;&gt;\
+    @@.green;(+$lastActionResult.changes.size)@@\
+  &lt;&lt;else&gt;&gt;\
+    /* @@.gray;(0)@@\ */\
 &lt;&lt;/if&gt;&gt;\
 &lt;&lt;/if&gt;&gt;\
 &lt;&lt;/widget&gt;&gt;</tw-passagedata></tw-storydata>

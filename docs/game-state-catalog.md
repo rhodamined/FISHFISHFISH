@@ -142,11 +142,31 @@ passage prints the current run's eaten foods in order. Only eaten foods apply
 their mutation modifier or enter the list; declining food is not recorded and
 instead reduces strength by the fish's current size. Strength is clamped at
 zero, and the persisted result records the effective stat change.
-The server also persists the last resolved food choice and its effective stat
-deltas for the current run. Stats widgets display those deltas rather than
-assuming the player ate the current offer. Declining displays a strength loss
-equal to the fish's current size, with `0` speed and `0` mutation; the displayed
-strength delta reflects clamping at zero. A new run clears the previous result.
+The server also persists the last resolved action and its effective changes to
+strength, speed, mutation, and size. Food actions include the resolved food;
+combat actions use the same result shape with no food. Stats widgets display
+these deltas rather than inferring changes from the current offer. Declining
+displays a strength loss equal to the fish's current size, with `0` speed and
+`0` mutation; the displayed strength delta reflects clamping at zero. Combat
+records size changes for the predator and the prey. A new run clears the
+previous result.
+
+When adding an action that changes stats, resolve and validate it on the
+server. Record its action identifier, food or `null`, and effective integer
+deltas for every tracked stat in `lastActionResult.changes`; unchanged stats
+must be `0`. Compute each delta from authoritative values before and after the
+action, after applying clamping and deriving size, so the result describes the
+actual visible change. For size, record the change in derived fish size, not
+the contributed food-size points. Include the result in lifecycle responses so
+the client can restore it after reconnecting.
+
+Keep the action result contract wired end-to-end: update validation and
+normalization, cloning and persistence, server response/broadcast behavior,
+client restoration, and relevant difference widgets/passages. Save before
+broadcasting results and roll back action state on save failure. Tests should
+cover accepted and rejected choices, changed and unchanged stats, clamping or
+threshold boundaries, persistence/reconnect, and failed-save rollback. Adding
+a new tracked stat also requires updating the result schema and its display.
 
 When a food choice leaves strength at or below zero, the server clamps
 strength to zero, marks the active fish dead, and saves the death cause on the

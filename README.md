@@ -325,6 +325,28 @@ its fish name and colon, with the food list left blank. The server retains run
 records as structured data; the client formats them for display. An in-progress
 run is omitted from this history until its name is entered.
 
+### Adding actions that change stats
+
+Resolve stat-changing actions on the server, where authoritative player state
+is available. After applying an action, set the player's persisted
+`lastActionResult` with an action identifier, the associated food or `null`,
+and a `changes` object containing effective integer deltas for `strength`,
+`speed`, `mutation`, and `size`. Include every tracked stat in each result;
+use `0` for stats the action did not change. Calculate deltas from authoritative
+values immediately before and after the action, so clamping and derived-size
+thresholds are reflected accurately. Size change is the difference between
+derived sizes, not the food-size points consumed.
+
+For a new action type, validate its choice on the server and record a
+descriptive action identifier; never trust client-supplied stat changes.
+Persist the result before broadcasting, and restore the previous state if the
+save fails. Return the result through the player lifecycle so reconnects
+restore it, and update the applicable stat-difference widgets and passages.
+Add tests for valid and invalid choices, changed and unchanged stats, clamping
+or derived-stat thresholds, persistence/restoration, and save-failure rollback.
+When adding a tracked stat, update the result validator, normalizer,
+clone/serialization paths, client restoration, and display widget together.
+
 ## Combat 1
 
 Selecting Combat 1 immediately starts a server-owned round. The server randomly

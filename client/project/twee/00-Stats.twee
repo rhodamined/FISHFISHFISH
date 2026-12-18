@@ -9,7 +9,7 @@ Your name is $name.
 <</if>>\
 Speed: $speed <<spd_diff>>
 Mutation: $mutation <<mut_diff>>
-Size: $size
+Size: $size <<size_diff>>
 /* Status: $status */\
 ---------------------------
 

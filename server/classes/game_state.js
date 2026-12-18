@@ -831,6 +831,8 @@ class GameState {
     if (encounter.outcome !== 'escaped') {
       const preyRun = prey.lifeState.runs[prey.lifeState.currentRunIndex];
       const predatorRun = predator.lifeState.runs[predator.lifeState.currentRunIndex];
+      const predatorSizeBefore = this.getPlayerSize(predator);
+      const preyStrengthBefore = prey.variables.strength;
       predatorRun.foodsEaten.push({ name: preyRun.name, foodSize: encounter.preySize });
       this.syncPlayerSize(predator);
       predator.variables.status = 'Eating';
@@ -839,6 +841,34 @@ class GameState {
       prey.lifeState.alive = false;
       prey.lifeState.runs[prey.lifeState.currentRunIndex].deathCause = 'combat';
       prey.lifeState.pendingFood = null;
+      predator.lifeState.lastActionResult = {
+        action: 'combat',
+        food: null,
+        changes: {
+          strength: 0,
+          speed: 0,
+          mutation: 0,
+          size: this.getPlayerSize(predator) - predatorSizeBefore,
+        },
+      };
+      prey.lifeState.lastActionResult = {
+        action: 'combat',
+        food: null,
+        changes: {
+          strength: prey.variables.strength - preyStrengthBefore,
+          speed: 0,
+          mutation: 0,
+          size: 0,
+        },
+      };
+    } else {
+      for (const player of [predator, prey]) {
+        player.lifeState.lastActionResult = {
+          action: 'combat',
+          food: null,
+          changes: { strength: 0, speed: 0, mutation: 0, size: 0 },
+        };
+      }
     }
     encounter.status = (
       ['gulp', 'slurp'].includes(encounter.predatorChoice)
@@ -967,7 +997,7 @@ class GameState {
       currentRunIndex: null,
       alive: false,
       pendingFood: null,
-      lastFoodResult: null,
+      lastActionResult: null,
     };
   }
 
@@ -988,11 +1018,13 @@ class GameState {
           food: { ...lifeState.pendingFood.food },
         }
         : null,
-      lastFoodResult: lifeState.lastFoodResult
+      lastActionResult: lifeState.lastActionResult
         ? {
-          action: lifeState.lastFoodResult.action,
-          food: { ...lifeState.lastFoodResult.food },
-          changes: { ...lifeState.lastFoodResult.changes },
+          action: lifeState.lastActionResult.action,
+          food: lifeState.lastActionResult.food
+            ? { ...lifeState.lastActionResult.food }
+            : null,
+          changes: { ...lifeState.lastActionResult.changes },
         }
         : null,
     };
@@ -1020,12 +1052,23 @@ class GameState {
         currentRunIndex: hasSavedRun ? 0 : null,
         alive: hasSavedRun && variables.status !== 'dead' && variables.strength > 0,
         pendingFood: null,
-        lastFoodResult: null,
+        lastActionResult: null,
       };
     }
 
-    if (!state || typeof state !== 'object' || Array.isArray(state)
-      || !Number.isInteger(state.mutation)
+    if (!state || typeof state !== 'object' || Array.isArray(state)) {
+      throw new Error('Saved player life state is invalid.');
+    }
+    // Older saves used lastFoodResult and did not store size changes.
+    const savedActionResult = state.lastActionResult ?? (
+      state.lastFoodResult
+        ? {
+          ...state.lastFoodResult,
+          changes: { ...state.lastFoodResult.changes, size: 0 },
+        }
+        : null
+    );
+    if (!Number.isInteger(state.mutation)
       || !Array.isArray(state.runs)
       || typeof state.alive !== 'boolean'
       || !(state.currentRunIndex === null
@@ -1035,18 +1078,21 @@ class GameState {
           && typeof state.pendingFood === 'object'
           && !Array.isArray(state.pendingFood)
           && ['feeding-1', 'feeding-2'].includes(state.pendingFood.modeId)))
-      || !(state.lastFoodResult === undefined || state.lastFoodResult === null
-        || (state.lastFoodResult
-          && typeof state.lastFoodResult === 'object'
-          && !Array.isArray(state.lastFoodResult)
-          && ['eat', 'decline'].includes(state.lastFoodResult.action)
-          && state.lastFoodResult.food
-          && typeof state.lastFoodResult.food === 'object'
-          && !Array.isArray(state.lastFoodResult.food)
-          && state.lastFoodResult.changes
-          && typeof state.lastFoodResult.changes === 'object'
-          && ['strength', 'speed', 'mutation'].every((key) => (
-            Number.isInteger(state.lastFoodResult.changes[key])
+      || !(savedActionResult === null
+        || (savedActionResult
+          && typeof savedActionResult === 'object'
+          && !Array.isArray(savedActionResult)
+          && typeof savedActionResult.action === 'string'
+          && savedActionResult.action.trim() !== ''
+          && savedActionResult.action.length <= 80
+          && (savedActionResult.food === undefined || savedActionResult.food === null
+            || (savedActionResult.food
+              && typeof savedActionResult.food === 'object'
+              && !Array.isArray(savedActionResult.food)))
+          && savedActionResult.changes
+          && typeof savedActionResult.changes === 'object'
+          && ['strength', 'speed', 'mutation', 'size'].every((key) => (
+            Number.isInteger(savedActionResult.changes[key])
           ))))) {
       throw new Error('Saved player life state is invalid.');
     }
@@ -1123,14 +1169,17 @@ class GameState {
       currentRunIndex,
       alive: state.alive,
       pendingFood,
-      lastFoodResult: state.lastFoodResult
+      lastActionResult: savedActionResult
         ? {
-          action: state.lastFoodResult.action,
-          food: this.normalizeFoodDatabase([state.lastFoodResult.food])[0],
+          action: savedActionResult.action,
+          food: savedActionResult.food
+            ? this.normalizeFoodDatabase([savedActionResult.food])[0]
+            : null,
           changes: {
-            strength: state.lastFoodResult.changes.strength,
-            speed: state.lastFoodResult.changes.speed,
-            mutation: state.lastFoodResult.changes.mutation,
+            strength: savedActionResult.changes.strength,
+            speed: savedActionResult.changes.speed,
+            mutation: savedActionResult.changes.mutation,
+            size: savedActionResult.changes.size,
           },
         }
         : null,
@@ -1178,11 +1227,13 @@ class GameState {
         : lifeState.runs[lifeState.currentRunIndex].deathFood
           ? { ...lifeState.runs[lifeState.currentRunIndex].deathFood }
           : null,
-      lastFoodResult: lifeState.lastFoodResult
+      lastActionResult: lifeState.lastActionResult
         ? {
-          action: lifeState.lastFoodResult.action,
-          food: { ...lifeState.lastFoodResult.food },
-          changes: { ...lifeState.lastFoodResult.changes },
+          action: lifeState.lastActionResult.action,
+          food: lifeState.lastActionResult.food
+            ? { ...lifeState.lastActionResult.food }
+            : null,
+          changes: { ...lifeState.lastActionResult.changes },
         }
         : null,
     };
@@ -1245,7 +1296,7 @@ class GameState {
     player.lifeState.currentRunIndex = player.lifeState.runs.length - 1;
     player.lifeState.alive = true;
     player.lifeState.pendingFood = null;
-    player.lifeState.lastFoodResult = null;
+    player.lifeState.lastActionResult = null;
     player.variables = {
       ...DEFAULT_PLAYER_VARIABLES,
       name: normalizedName,
@@ -1277,7 +1328,7 @@ class GameState {
     player.lifeState.currentRunIndex = player.lifeState.runs.length - 1;
     player.lifeState.alive = true;
     player.lifeState.pendingFood = null;
-    player.lifeState.lastFoodResult = null;
+    player.lifeState.lastActionResult = null;
     player.variables = {
       ...DEFAULT_PLAYER_VARIABLES,
       name: runName,
@@ -1391,13 +1442,14 @@ class GameState {
       player.variables.status = action === 'eat' ? 'Eating' : 'Not Eating';
     }
     // Record effective deltas after strength clamping for the passage stat widgets.
-    player.lifeState.lastFoodResult = {
+    player.lifeState.lastActionResult = {
       action,
       food,
       changes: {
         strength: player.variables.strength - previousVariables.strength,
         speed: player.variables.speed - previousVariables.speed,
         mutation: player.lifeState.mutation - previousVariables.mutation,
+        size: player.variables.size - sizeBeforeAction,
       },
     };
 

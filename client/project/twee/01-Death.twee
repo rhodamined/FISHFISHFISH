@@ -3,7 +3,7 @@
 <<include "00-Your-Stats">>\
 
 <<if $deathCause is "declining">>\
-You did not eat the $currentFood.name. You lost <<print -$foodResult.changes.strength>> strength.
+You did not eat the $currentFood.name. You lost <<print -$lastActionResult.changes.strength>> strength.
 
 You were so hungry that you died.
 <<else>>\

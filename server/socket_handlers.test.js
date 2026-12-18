@@ -369,10 +369,11 @@ test('resolves food on the server, routes death, and keeps dead players out of n
     mutation: 2,
     runs: [{ name: 'Fin', foodsEaten: [{ name: 'Sharp Kelp', foodSize: 1 }] }],
   });
-  assert.deepEqual(response.lifecycle.lastFoodResult.changes, {
+  assert.deepEqual(response.lifecycle.lastActionResult.changes, {
     strength: -playerVariableDefaults.strength,
     speed: food.speedModifier,
     mutation: food.mutationModifier,
+    size: 0,
   });
   assert.equal(savedStates.at(-1).players[0].lifeState.alive, false);
   assert.equal(gameState.getDashboardState().players[0].dead, true);
@@ -404,10 +405,11 @@ test('resolves food on the server, routes death, and keeps dead players out of n
   });
   assert.equal(response.playerPassage, '01-Death-By-Eating');
   assert.deepEqual(response.currentFood, food);
-  assert.deepEqual(response.lifecycle.lastFoodResult.changes, {
+  assert.deepEqual(response.lifecycle.lastActionResult.changes, {
     strength: -playerVariableDefaults.strength,
     speed: food.speedModifier,
     mutation: food.mutationModifier,
+    size: 0,
   });
   assert.deepEqual(response.lifecycle.runs, [
     { name: 'Fin', foodsEaten: [{ name: 'Sharp Kelp', foodSize: 1 }] },
