@@ -3,20 +3,11 @@
   opacity: 0.75;
 }
 
-#player-id {
-  width: 100px;
-  border: 1px solid rgb(255 255 255 / 25%);
-  outline: 0;
-  background: rgb(255 255 255 / 5%);
-  box-shadow: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
-
-
+#player-id,
 #player-name {
-  width: 100px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
   border: 1px solid rgb(255 255 255 / 25%);
   outline: 0;
   background: rgb(255 255 255 / 5%);

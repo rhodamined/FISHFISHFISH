@@ -28,11 +28,8 @@ FISHFISHFISH
 
 :: Start
 
-
 <pre>><((">  ><((">  ><(("> </pre>
-
 W E L C O M E
-
 T O
 >F I S H  
 >>G A M E 
@@ -40,7 +37,6 @@ T O
 ---
 
 Enter code to join!
-
 <form id="game-join-form">
   <input id="player-id" name="playerId" maxlength="8" type="text" autocomplete="off" required>
   
