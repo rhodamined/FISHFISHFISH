@@ -112,6 +112,7 @@ var LZString={_keyStr:"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01234
 &lt;&lt;set $status to &quot;welcome&quot;&gt;&gt;
 &lt;&lt;set $currentFood to null&gt;&gt;
 &lt;&lt;set $foodResult to null&gt;&gt;
+&lt;&lt;set $deathCause to null&gt;&gt;
 &lt;&lt;set $runHistory to []&gt;&gt;</tw-passagedata><tw-passagedata pid="2" name="Start" tags="" position="225,100" size="100,100">&lt;pre&gt;&gt;&lt;((&quot;&gt;  &gt;&lt;((&quot;&gt;  &gt;&lt;((&quot;&gt; &lt;/pre&gt;
 
 W E L C O M E
@@ -162,9 +163,13 @@ You ate:\
 &lt;&lt;/if&gt;&gt;</tw-passagedata><tw-passagedata pid="6" name="01-Death-001" tags="" position="725,100" size="100,100">&lt;&lt;set $status to &quot;dead&quot;&gt;&gt;\
 &lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
 
-You did not eat the $currentFood.name. You lost 1 strength.
+&lt;&lt;if $deathCause is &quot;declining&quot;&gt;&gt;\
+You did not eat the $currentFood.name. You lost &lt;&lt;print -$foodResult.changes.strength&gt;&gt; strength.
 
 You were so hungry that you died.
+&lt;&lt;else&gt;&gt;\
+You died in combat.
+&lt;&lt;/if&gt;&gt;
 
 
 &lt;&lt;link &quot;&gt; Try Again&quot;&gt;&gt;

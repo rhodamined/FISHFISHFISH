@@ -14,6 +14,7 @@ FISHFISHFISH
 <<set $status to "welcome">>
 <<set $currentFood to null>>
 <<set $foodResult to null>>
+<<set $deathCause to null>>
 <<set $runHistory to []>>
 
 :: StoryData

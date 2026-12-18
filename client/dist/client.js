@@ -282,6 +282,7 @@
     const variables = window.SugarCube?.State?.variables;
     if (!variables) return;
     if (Number.isInteger(lifecycle.mutation)) variables.mutation = lifecycle.mutation;
+    variables.deathCause = lifecycle.deathCause ?? null;
     variables.foodResult = lifecycle.lastFoodResult
       ? {
         action: lifecycle.lastFoodResult.action,

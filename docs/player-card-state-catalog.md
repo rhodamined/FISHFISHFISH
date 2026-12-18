@@ -28,8 +28,9 @@ successful save is required before the dashboard receives the updated player
 name and status. On reconnect or server
 restart, the server returns the saved values to the client. Starting a new game
 resets them to their `StoryInit` defaults. Fish size starts at `1` and is
-derived as `1 +` the sum of current-run eaten-food `sizeGain` values. Ordinary
-food contributes `1`; eaten prey contributes its size. Keep
+derived as `1 + floor(sum(current-run eaten-food foodSize) / 10)`. Ordinary
+food contributes its `foodSize`; eaten prey contributes its current fish size.
+Declining food costs strength equal to current fish size. Keep
 `shared/player-variables.js` and
 `client/project/twee/00-Start.twee` aligned.
 

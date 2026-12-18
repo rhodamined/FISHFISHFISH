@@ -51,8 +51,11 @@ role-specific outcome passage. Other outcomes route directly to one of three
 result passages for each role: surrendered, eaten, or escaped.
 
 When prey dies, the predator records the prey's fish name as an eaten item and
-adds the prey's size as that item's `sizeGain`. The prey's run is marked dead
-and the predator's size is recalculated from its current-run history. Every
+adds the prey's current fish size as that item's `foodSize`. Fish size is
+derived as `1 + floor(sum(currentRun.foodsEaten.foodSize) / 10)`, so the prey
+contribution is added to the predator's current-run total and size updates at
+each ten-point threshold. The prey's run is marked dead and the predator's
+size is recalculated from its current-run history. Every
 dashboard **Feeding time** click cancels an unresolved encounter, selects a
 fresh pair, and advances the Feeding 2 size/click progression for the other
 active fish. Offers and combat state are saved before clients are notified;
@@ -126,20 +129,24 @@ The fish name is chosen once during Character Selection. Later runs use the
 original name followed by their one-based run number (`Bob 2`, `Bob 3`, etc.);
 the server assigns these names and ignores later client attempts to change
 them. Each run stores its fish name and ordered food records (`name`,
-`sizeGain`) eaten during that run. New runs reset strength and speed to their shared
+`foodSize`) eaten during that run. New runs reset strength and speed to their shared
 defaults and fish size to `1`, matching the contract in
 `shared/player-variables.js` and SugarCube `StoryInit` in
 `client/project/twee/00-Start.twee`; preserve mutation and start with an empty
-eaten-food list. Fish size is server-derived as `1 + sum(foodsEaten.sizeGain)`
-for the current run. Ordinary food contributes `1`; eaten prey contributes its
-size. Legacy saved food-name strings migrate to records with `sizeGain: 1`.
-The `00-Eaten-Fish` passage prints the current run's eaten foods in order. Only eaten foods apply
-their mutation modifier or enter the list; declining food is not recorded.
+eaten-food list. For the current run, fish size is server-derived as
+`1 + floor(sum(foodsEaten.foodSize) / 10)`: totals 0-9 yield size 1, 10-19
+yield size 2, 20-29 yield size 3, and so on. An ordinary eaten food contributes
+its database `foodSize`; an eaten prey contributes its current fish size. These
+contributions are stored in the ordered food records. The `00-Eaten-Fish`
+passage prints the current run's eaten foods in order. Only eaten foods apply
+their mutation modifier or enter the list; declining food is not recorded and
+instead reduces strength by the fish's current size. Strength is clamped at
+zero, and the persisted result records the effective stat change.
 The server also persists the last resolved food choice and its effective stat
 deltas for the current run. Stats widgets display those deltas rather than
-assuming the player ate the current offer. Declining displays `-1` strength,
-`0` speed, and `0` mutation; a new run clears the previous result. Effective
-strength deltas account for clamping at zero.
+assuming the player ate the current offer. Declining displays a strength loss
+equal to the fish's current size, with `0` speed and `0` mutation; the displayed
+strength delta reflects clamping at zero. A new run clears the previous result.
 
 When a food choice leaves strength at or below zero, the server clamps
 strength to zero, marks the active fish dead, and saves the death cause on the

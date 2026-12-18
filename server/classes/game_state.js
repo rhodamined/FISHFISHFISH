@@ -831,7 +831,7 @@ class GameState {
     if (encounter.outcome !== 'escaped') {
       const preyRun = prey.lifeState.runs[prey.lifeState.currentRunIndex];
       const predatorRun = predator.lifeState.runs[predator.lifeState.currentRunIndex];
-      predatorRun.foodsEaten.push({ name: preyRun.name, sizeGain: encounter.preySize });
+      predatorRun.foodsEaten.push({ name: preyRun.name, foodSize: encounter.preySize });
       this.syncPlayerSize(predator);
       predator.variables.status = 'Eating';
       prey.variables.strength = 0;
@@ -1066,25 +1066,22 @@ class GameState {
             && !Array.isArray(run.deathFood)))
         || !Array.isArray(run.foodsEaten)
         || run.foodsEaten.some((food) => (
-          typeof food === 'string'
-            ? food.length > 80
-            : !food
-              || typeof food !== 'object'
-              || Array.isArray(food)
-              || typeof food.name !== 'string'
-              || food.name.length > 80
-              || !Number.isInteger(food.sizeGain)
-              || food.sizeGain < 1
+          !food
+            || typeof food !== 'object'
+            || Array.isArray(food)
+            || typeof food.name !== 'string'
+            || food.name.length > 80
+            || !Number.isInteger(food.foodSize)
+            || food.foodSize < 1
         ))) {
         throw new Error('Saved player run history is invalid.');
       }
       return {
         name: run.name.trim(),
-        foodsEaten: run.foodsEaten.map((food) => (
-          typeof food === 'string'
-            ? { name: food, sizeGain: 1 }
-            : { name: food.name, sizeGain: food.sizeGain }
-        )),
+        foodsEaten: run.foodsEaten.map((food) => ({
+          name: food.name,
+          foodSize: food.foodSize,
+        })),
         deathCause: run.deathCause ?? null,
         deathFood: run.deathFood
           ? this.normalizeFoodDatabase([run.deathFood])[0]
@@ -1359,6 +1356,7 @@ class GameState {
 
     const previousState = this.getPlayerRunSnapshot(playerId);
     const food = { ...pendingFood.food };
+    const sizeBeforeAction = this.getPlayerSize(player);
     const previousVariables = {
       strength: player.variables.strength,
       speed: player.variables.speed,
@@ -1372,12 +1370,12 @@ class GameState {
       player.lifeState.mutation += food.mutationModifier;
       player.lifeState.runs[player.lifeState.currentRunIndex].foodsEaten.push({
         name: food.name,
-        sizeGain: 1,
+        foodSize: food.foodSize,
       });
     } 
     // if a player declines to eat
     else {
-      player.variables.strength -= 1;
+      player.variables.strength -= sizeBeforeAction;
     }
     this.syncPlayerSize(player);
     player.variables.mutation = player.lifeState.mutation;
@@ -1430,13 +1428,15 @@ class GameState {
   }
 
   getPlayerSize(player) {
-    // Fish size is the base size plus each eaten item's stored size contribution.
+    // Fish size advances once per ten food-size points recorded in this run.
     const currentRunIndex = player.lifeState.currentRunIndex;
     return currentRunIndex === null
       ? 1
-      : 1 + player.lifeState.runs[currentRunIndex].foodsEaten.reduce(
-        (total, food) => total + food.sizeGain,
-        0,
+      : 1 + Math.floor(
+        player.lifeState.runs[currentRunIndex].foodsEaten.reduce(
+          (total, food) => total + food.foodSize,
+          0,
+        ) / 10,
       );
   }
 

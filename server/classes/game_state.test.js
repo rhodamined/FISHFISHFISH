@@ -69,7 +69,13 @@ test('migrates legacy food size fields and derives fish size from current run hi
       },
       lifeState: {
         mutation: 0,
-        runs: [{ name: 'Fin', foodsEaten: ['Kelp', 'Clam'] }],
+        runs: [{
+          name: 'Fin',
+          foodsEaten: [
+            { name: 'Kelp', foodSize: 10 },
+            { name: 'Clam', foodSize: 10 },
+          ],
+        }],
         currentRunIndex: 0,
         alive: true,
         pendingFood: {
@@ -125,9 +131,9 @@ test('stores ten unique player IDs and finds them case-insensitively', () => {
 test('tracks death, structured run history, and persistent mutation', () => {
   const gameState = new GameState();
   const foods = [
-    { name: 'Kelp', foodSize: 1, speedModifier: 0, strengthModifier: 0, mutationModifier: 2, flavorText: '' },
-    { name: 'Clam', foodSize: 1, speedModifier: 0, strengthModifier: 0, mutationModifier: -1, flavorText: '' },
-    { name: 'Puffer', foodSize: 1, speedModifier: 0, strengthModifier: -5, mutationModifier: 1, flavorText: '' },
+    { name: 'Kelp', foodSize: 5, speedModifier: 0, strengthModifier: 0, mutationModifier: 2, flavorText: '' },
+    { name: 'Clam', foodSize: 5, speedModifier: 0, strengthModifier: 0, mutationModifier: -1, flavorText: '' },
+    { name: 'Puffer', foodSize: 5, speedModifier: 0, strengthModifier: -5, mutationModifier: 1, flavorText: '' },
   ];
   gameState.startNewGame(['FISH1'], foods);
   const claim = gameState.claimPlayerId('FISH1');
@@ -165,12 +171,12 @@ test('tracks death, structured run history, and persistent mutation', () => {
   assert.equal(gameState.getPlayerVariables('FISH1').mutation, 2);
   assert.deepEqual(gameState.getPlayerLifecycle('FISH1').runs, [
     { name: 'Ada', foodsEaten: [
-      { name: 'Kelp', sizeGain: 1 },
-      { name: 'Clam', sizeGain: 1 },
-      { name: 'Puffer', sizeGain: 1 },
+      { name: 'Kelp', foodSize: 5 },
+      { name: 'Clam', foodSize: 5 },
+      { name: 'Puffer', foodSize: 5 },
     ] },
   ]);
-  assert.equal(gameState.getPlayerVariables('FISH1').size, 4);
+  assert.equal(gameState.getPlayerVariables('FISH1').size, 2);
   assert.equal(gameState.isPlayerAlive('FISH1'), false);
   assert.equal(gameState.getPlayerLifecycle('FISH1').deathCause, 'eating');
   assert.equal(gameState.getPlayerLifecycle('FISH1').deathFood.name, 'Puffer');
@@ -186,7 +192,7 @@ test('tracks death, structured run history, and persistent mutation', () => {
   assert.equal(gameState.getPlayerVariables('FISH1').mutation, 2);
   assert.equal(gameState.getPlayerVariables('FISH1').strength, 0);
   assert.equal(gameState.getPlayerVariables('FISH1').status, 'dead');
-  assert.equal(gameState.getPlayerVariables('FISH1').size, 4);
+  assert.equal(gameState.getPlayerVariables('FISH1').size, 2);
   assert.equal(gameState.getDashboardState().players[0].dead, true);
 
   gameState.setMode('feeding-2');
@@ -205,9 +211,9 @@ test('tracks death, structured run history, and persistent mutation', () => {
   assert.equal(gameState.getPlayerVariables('FISH1').mutation, 2);
   assert.deepEqual(gameState.getPlayerLifecycle('FISH1').runs, [
     { name: 'Ada', foodsEaten: [
-      { name: 'Kelp', sizeGain: 1 },
-      { name: 'Clam', sizeGain: 1 },
-      { name: 'Puffer', sizeGain: 1 },
+      { name: 'Kelp', foodSize: 5 },
+      { name: 'Clam', foodSize: 5 },
+      { name: 'Puffer', foodSize: 5 },
     ] },
     { name: 'Ada 2', foodsEaten: [] },
   ]);
@@ -217,9 +223,9 @@ test('tracks death, structured run history, and persistent mutation', () => {
   restored.restorePersistentState(savedState);
   assert.deepEqual(restored.getPlayerLifecycle('FISH1').runs, [
     { name: 'Ada', foodsEaten: [
-      { name: 'Kelp', sizeGain: 1 },
-      { name: 'Clam', sizeGain: 1 },
-      { name: 'Puffer', sizeGain: 1 },
+      { name: 'Kelp', foodSize: 5 },
+      { name: 'Clam', foodSize: 5 },
+      { name: 'Puffer', foodSize: 5 },
     ] },
     { name: 'Ada 2', foodsEaten: [] },
   ]);
@@ -318,15 +324,15 @@ test('does not resolve food or kill a fish before its run has a name', () => {
   assert.equal(gameState.setPlayerRunName('FISH1', 'Fin').ok, true);
   assert.equal(gameState.resolvePlayerFood('FISH1', 'eat', offer).dead, true);
   assert.deepEqual(gameState.getPlayerLifecycle('FISH1').runs, [
-    { name: 'Fin', foodsEaten: [{ name: 'Tiny Shrimp', sizeGain: 1 }] },
+    { name: 'Fin', foodsEaten: [{ name: 'Tiny Shrimp', foodSize: 1 }] },
   ]);
 });
 
-test('fish size increases for eaten food, not declined food', () => {
+test('fish size uses food-size points and declines cost current fish size', () => {
   const gameState = new GameState();
   const foods = ['Kelp', 'Clam'].map((name, index) => ({
     name,
-    foodSize: 1,
+    foodSize: 10,
     speedModifier: index === 0 ? -1 : 0,
     strengthModifier: index === 0 ? 2 : 0,
     mutationModifier: index === 0 ? 3 : 0,
@@ -352,13 +358,13 @@ test('fish size increases for eaten food, not declined food', () => {
   assert.equal(declineResult.lifecycle.lastFoodResult.action, 'decline');
   assert.equal(declineResult.lifecycle.lastFoodResult.food.name, 'Clam');
   assert.deepEqual(declineResult.lifecycle.lastFoodResult.changes, {
-    strength: -1,
+    strength: -2,
     speed: 0,
     mutation: 0,
   });
   assert.equal(gameState.getPlayerVariables('FISH1').size, 2);
   assert.deepEqual(gameState.getPlayerLifecycle('FISH1').runs[0].foodsEaten, [
-    { name: 'Kelp', sizeGain: 1 },
+    { name: 'Kelp', foodSize: 10 },
   ]);
 
   const restored = new GameState();
@@ -369,10 +375,31 @@ test('fish size increases for eaten food, not declined food', () => {
   );
 });
 
+test('fish size is 1 plus the floored food-size total divided by 10', () => {
+  const gameState = new GameState();
+  gameState.startNewGame(['FISH1']);
+  gameState.startPlayerRun('FISH1', 'Fin');
+  const player = gameState.players.get('FISH1');
+
+  for (const [foodSizeTotal, expectedSize] of [
+    [0, 1],
+    [9, 1],
+    [10, 2],
+    [19, 2],
+    [20, 3],
+  ]) {
+    player.lifeState.runs[0].foodsEaten = foodSizeTotal === 0
+      ? []
+      : [{ name: 'Test food', foodSize: foodSizeTotal }];
+    gameState.syncPlayerSize(player);
+    assert.equal(gameState.getPlayerVariables('FISH1').size, expectedSize);
+  }
+});
+
 test('combat pairs assign predator by size and break equal-size ties between the pair', () => {
   const { gameState } = createCombatGame();
   const firstPlayer = gameState.players.get('FISH1');
-  firstPlayer.lifeState.runs[0].foodsEaten.push({ name: 'Kelp', sizeGain: 2 });
+  firstPlayer.lifeState.runs[0].foodsEaten.push({ name: 'Kelp', foodSize: 20 });
   gameState.syncPlayerSize(firstPlayer);
   const encounter = gameState.startCombatRound(['FISH1', 'FISH2', 'FISH1']);
 
@@ -440,11 +467,11 @@ test('combat deaths add the prey name and size to predator history; give-up alwa
   const predator = gameState.players.get(encounter.predatorId);
   const prey = gameState.players.get(encounter.preyId);
   predator.lifeState.runs[0].foodsEaten.push(
-    { name: 'Clam', sizeGain: 1 },
-    { name: 'Kelp', sizeGain: 1 },
+    { name: 'Clam', foodSize: 10 },
+    { name: 'Kelp', foodSize: 10 },
   );
   gameState.syncPlayerSize(predator);
-  prey.lifeState.runs[0].foodsEaten.push({ name: 'Algae', sizeGain: 1 });
+  prey.lifeState.runs[0].foodsEaten.push({ name: 'Algae', foodSize: 10 });
   gameState.syncPlayerSize(prey);
   gameState.startCombatRound([encounter.predatorId, encounter.preyId]);
   const currentEncounter = gameState.cloneCombatEncounter();
@@ -459,10 +486,10 @@ test('combat deaths add the prey name and size to predator history; give-up alwa
   );
   assert.equal(giveUp.outcome, 'surrendered');
   assert.equal(gameState.isPlayerAlive(currentEncounter.preyId), false);
-  assert.equal(gameState.getPlayerVariables(currentEncounter.predatorId).size, 5);
+  assert.equal(gameState.getPlayerVariables(currentEncounter.predatorId).size, 3);
   assert.deepEqual(gameState.getPlayerLifecycle(currentEncounter.predatorId).runs[0].foodsEaten.at(-1), {
     name: gameState.getPlayerVariables(currentEncounter.preyId).name,
-    sizeGain: 2,
+    foodSize: 2,
   });
   assert.equal(gameState.getPlayerCombatPassage(currentEncounter.predatorId), '04-Predator-Surrendered-001');
   assert.equal(gameState.getPlayerCombatPassage(currentEncounter.preyId), '04-Prey-Surrendered-001');
@@ -493,7 +520,7 @@ test('combat deaths add the prey name and size to predator history; give-up alwa
   );
   assert.equal(failedResult.outcome, 'eaten');
   assert.equal(failedFight.gameState.isPlayerAlive(failedFight.encounter.preyId), false);
-  assert.equal(failedFight.gameState.getPlayerVariables(failedFight.encounter.predatorId).size, 2);
+  assert.equal(failedFight.gameState.getPlayerVariables(failedFight.encounter.predatorId).size, 1);
 });
 
 test('resets Feeding 2 encountered foods when a player starts another run', () => {

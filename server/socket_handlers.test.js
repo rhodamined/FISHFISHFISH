@@ -367,7 +367,7 @@ test('resolves food on the server, routes death, and keeps dead players out of n
     dead: true,
     strength: 0,
     mutation: 2,
-    runs: [{ name: 'Fin', foodsEaten: [{ name: 'Sharp Kelp', sizeGain: 1 }] }],
+    runs: [{ name: 'Fin', foodsEaten: [{ name: 'Sharp Kelp', foodSize: 1 }] }],
   });
   assert.deepEqual(response.lifecycle.lastFoodResult.changes, {
     strength: -playerVariableDefaults.strength,
@@ -410,7 +410,7 @@ test('resolves food on the server, routes death, and keeps dead players out of n
     mutation: food.mutationModifier,
   });
   assert.deepEqual(response.lifecycle.runs, [
-    { name: 'Fin', foodsEaten: [{ name: 'Sharp Kelp', sizeGain: 1 }] },
+    { name: 'Fin', foodsEaten: [{ name: 'Sharp Kelp', foodSize: 1 }] },
   ]);
   assert.equal(response.variables.strength, 0);
 

@@ -302,15 +302,21 @@ Character Selection; subsequent runs reuse that original name with a run
 number, such as `Bob 2` and `Bob 3`. The server assigns retry names
 automatically, and later variable synchronization cannot rename a run. Every
 new run starts with strength and speed at the shared defaults and fish size
-at `1`, while retaining the player's accumulated mutation. Fish size is `1 +`
-the sum of the `sizeGain` values for foods eaten in the current run. Ordinary
-food contributes `1`; eating a prey contributes the prey's size. The ordered food-name list is
-displayed in the `00-Eaten-Fish` passage included in the shared stats passage.
-Eating food applies its strength, speed, and mutation modifiers and records its
-name and size contribution in that run; declining food is not recorded as
-eaten. The server handles the choice and saves the result before the client
-shows it. When strength reaches `0` or lower, it is clamped to `0` and the run
-is marked dead. If eating caused the death, the client enters
+at `1`, while retaining the player's accumulated mutation. Each current-run
+food record stores its name and `foodSize` points. Fish size is derived as
+`1 + floor(sum(foodsEaten.foodSize) / 10)`: for example, totals of 0-9 points
+give size 1, 10-19 give size 2, and 20-29 give size 3. Ordinary food contributes
+its own `foodSize`; when prey is eaten, it contributes the prey's current fish
+size. The ordered food-name list is displayed in the `00-Eaten-Fish` passage
+included in the shared stats passage.
+
+The server validates each food choice and persists the result before the
+client changes passage. Eating applies the food's strength, speed, and mutation
+modifiers and records its size points. Declining does not add a food record and
+reduces strength by the fish's current size. Strength is clamped at `0`; the
+server records the effective stat change, marks the run dead when needed, and
+routes death according to whether eating or declining caused it. If eating
+caused the death, the client enters
 `01-Death-By-Eating`; if declining food caused it, the client enters
 `01-Death-001`. The death
 passage shows each run newest-first as `fish name: food, food`; runs are

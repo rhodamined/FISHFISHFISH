@@ -2,9 +2,13 @@
 <<set $status to "dead">>\
 <<include "00-Your-Stats">>\
 
-You did not eat the $currentFood.name. You lost 1 strength.
+<<if $deathCause is "declining">>\
+You did not eat the $currentFood.name. You lost <<print -$foodResult.changes.strength>> strength.
 
 You were so hungry that you died.
+<<else>>\
+You died in combat.
+<</if>>
 
 
 <<link "> Try Again">>
