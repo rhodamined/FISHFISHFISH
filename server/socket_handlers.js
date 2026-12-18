@@ -487,9 +487,10 @@ function registerSocketHandlers(
               variables: gameState.getPlayerVariables(playerId),
               lifecycle: gameState.getPlayerLifecycle(playerId),
             };
-            io.to(`player:${playerId}`).emit('game:combat:resolved', response);
             if (playerId === joinedPlayerId) {
               acknowledge({ ok: true, resolved: true, ...response });
+            } else {
+              io.to(`player:${playerId}`).emit('game:combat:resolved', response);
             }
           }
         } else {
@@ -509,7 +510,7 @@ function registerSocketHandlers(
       await pendingUpdate;
     });
 
-    // Persist the participant's acknowledgement of the combat stat-check passage.
+    // Persist a dead participant's completion of the shared matchup passage.
     socket.on('player:combat:continue', async (payload, acknowledge) => {
       if (typeof acknowledge !== 'function') return;
       if (!joinedPlayerId || !joinedPlayerToken) {

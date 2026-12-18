@@ -410,27 +410,42 @@ test('fish size is 1 plus the floored food-size total divided by 10', () => {
   }
 });
 
-test('combat pairs assign predator by size and break equal-size ties between the pair', () => {
+test('combat pairs assign predator by size, food count, then random tie-break', () => {
   const { gameState } = createCombatGame();
   const firstPlayer = gameState.players.get('FISH1');
-  firstPlayer.lifeState.runs[0].foodsEaten.push({ name: 'Kelp', foodSize: 20 });
+  const secondPlayer = gameState.players.get('FISH2');
+  firstPlayer.lifeState.runs[0].foodsEaten = [{ name: 'Kelp', foodSize: 20 }];
+  secondPlayer.lifeState.runs[0].foodsEaten = [
+    { name: 'Kelp', foodSize: 1 },
+    { name: 'Algae', foodSize: 1 },
+  ];
   gameState.syncPlayerSize(firstPlayer);
-  const encounter = gameState.startCombatRound(['FISH1', 'FISH2', 'FISH1']);
+  gameState.syncPlayerSize(secondPlayer);
+  const sizeEncounter = gameState.startCombatRound(['FISH1', 'FISH2', 'FISH1']);
 
-  assert.ok(['FISH1', 'FISH2'].includes(encounter.predatorId));
-  assert.ok(['FISH1', 'FISH2'].includes(encounter.preyId));
-  assert.notEqual(encounter.predatorId, encounter.preyId);
-  assert.equal(encounter.predatorId, 'FISH1');
+  assert.equal(sizeEncounter.predatorId, 'FISH1');
+
+  firstPlayer.lifeState.runs[0].foodsEaten = [
+    { name: 'Kelp', foodSize: 2 },
+    { name: 'Algae', foodSize: 3 },
+  ];
+  secondPlayer.lifeState.runs[0].foodsEaten = [{ name: 'Kelp', foodSize: 5 }];
+  gameState.syncPlayerSize(firstPlayer);
+  gameState.syncPlayerSize(secondPlayer);
+  const countEncounter = gameState.startCombatRound(['FISH1', 'FISH2']);
+  assert.equal(countEncounter.predatorId, 'FISH1');
 
   firstPlayer.lifeState.runs[0].foodsEaten = [];
+  secondPlayer.lifeState.runs[0].foodsEaten = [];
   gameState.syncPlayerSize(firstPlayer);
+  gameState.syncPlayerSize(secondPlayer);
   const tieEncounter = gameState.startCombatRound(['FISH1', 'FISH2']);
   assert.ok(['FISH1', 'FISH2'].includes(tieEncounter.predatorId));
   assert.ok(['FISH1', 'FISH2'].includes(tieEncounter.preyId));
   assert.notEqual(tieEncounter.predatorId, tieEncounter.preyId);
 });
 
-test('combat waits for both choices, resolves fight and flee checks, and persists outcomes', () => {
+test('combat waits for both choices and routes both participants to their matchup passage', () => {
   const { gameState, claims, encounter } = createCombatGame();
   setCombatStats(gameState, claims, encounter.predatorId, { strength: 4, speed: 4 });
   setCombatStats(gameState, claims, encounter.preyId, { strength: 5, speed: 5 });
@@ -442,20 +457,23 @@ test('combat waits for both choices, resolves fight and flee checks, and persist
   );
   assert.deepEqual(firstChoice, { ok: true, resolved: false });
   assert.equal(gameState.getPlayerCombatPassage(encounter.predatorId), '04-Combat-Waiting-001');
-  assert.equal(gameState.chooseCombatAction(encounter.preyId, encounter.id, 'fight').outcome, 'escaped');
-  assert.equal(gameState.getPlayerCombatPassage(encounter.preyId), '04-Combat-Check-001');
-  assert.equal(gameState.continueCombatResult(encounter.predatorId, encounter.id).passage,
-    `04-Predator-Escaped-001`);
-  assert.equal(gameState.getPlayerCombatPassage(encounter.preyId), '04-Combat-Check-001');
-  assert.equal(gameState.continueCombatResult(encounter.preyId, encounter.id).passage,
-    '04-Prey-Escaped-001');
+  const result = gameState.chooseCombatAction(encounter.preyId, encounter.id, 'fight');
+  assert.equal(result.outcome, 'escaped');
+  assert.equal(gameState.getPlayerCombatPassage(encounter.predatorId), '04-Combat-Gulp-Fight-001');
+  assert.equal(gameState.getPlayerCombatPassage(encounter.preyId), '04-Combat-Gulp-Fight-001');
   assert.equal(gameState.isPlayerAlive(encounter.preyId), true);
 
   const saved = gameState.getPersistentState();
   const restored = new GameState();
   restored.restorePersistentState(saved);
-  assert.equal(restored.getPlayerCombatPassage(encounter.predatorId), '04-Predator-Escaped-001');
-  assert.equal(restored.getPlayerCombatPassage(encounter.preyId), '04-Prey-Escaped-001');
+  assert.equal(
+    restored.getPlayerCombatPassage(encounter.predatorId),
+    '04-Combat-Gulp-Fight-001',
+  );
+  assert.equal(
+    restored.getPlayerCombatPassage(encounter.preyId),
+    '04-Combat-Gulp-Fight-001',
+  );
 
   const fleeGame = createCombatGame();
   setCombatStats(fleeGame.gameState, fleeGame.claims, fleeGame.encounter.predatorId, {
@@ -474,6 +492,241 @@ test('combat waits for both choices, resolves fight and flee checks, and persist
   );
   assert.equal(fleeResult.outcome, 'escaped');
   assert.equal(fleeGame.gameState.getPlayerCombatState(fleeGame.encounter.preyId).preySpeed, 4);
+  assert.equal(
+    fleeGame.gameState.getPlayerCombatPassage(fleeGame.encounter.preyId),
+    '04-Combat-Slurp-Flee-001',
+  );
+});
+
+test('all nine combat choice pairs use their dedicated passage and defined outcome', () => {
+  const matchups = [
+    {
+      predatorChoice: 'gulp',
+      preyChoice: 'fight',
+      predatorStats: { strength: 4, speed: 10 },
+      preyStats: { strength: 5, speed: 1 },
+      outcome: 'escaped',
+    },
+    {
+      predatorChoice: 'gulp',
+      preyChoice: 'flee',
+      predatorStats: { strength: 5, speed: 1 },
+      preyStats: { strength: 10, speed: 4 },
+      outcome: 'eaten',
+    },
+    {
+      predatorChoice: 'gulp',
+      preyChoice: 'give-up',
+      outcome: 'surrendered',
+    },
+    {
+      predatorChoice: 'slurp',
+      preyChoice: 'fight',
+      predatorStats: { strength: 10, speed: 4 },
+      preyStats: { strength: 5, speed: 1 },
+      outcome: 'escaped',
+    },
+    {
+      predatorChoice: 'slurp',
+      preyChoice: 'flee',
+      predatorStats: { strength: 10, speed: 5 },
+      preyStats: { strength: 1, speed: 4 },
+      outcome: 'eaten',
+    },
+    {
+      predatorChoice: 'slurp',
+      preyChoice: 'give-up',
+      outcome: 'surrendered',
+    },
+    {
+      predatorChoice: 'hear-it-out',
+      preyChoice: 'fight',
+      outcome: 'escaped',
+    },
+    {
+      predatorChoice: 'hear-it-out',
+      preyChoice: 'flee',
+      outcome: 'escaped',
+    },
+    {
+      predatorChoice: 'hear-it-out',
+      preyChoice: 'give-up',
+      predatorStats: { strength: 5, speed: 5 },
+      preyStats: { strength: 7, speed: 5 },
+      outcome: 'spared',
+    },
+  ];
+
+  for (const matchup of matchups) {
+    const { gameState, claims, encounter } = createCombatGame();
+    const passage = `04-Combat-${matchup.predatorChoice === 'hear-it-out'
+      ? 'Hear-It-Out'
+      : matchup.predatorChoice[0].toUpperCase() + matchup.predatorChoice.slice(1)}-${
+      matchup.preyChoice === 'give-up'
+        ? 'Give-Up'
+        : matchup.preyChoice[0].toUpperCase() + matchup.preyChoice.slice(1)
+    }-001`;
+    setCombatStats(gameState, claims, encounter.predatorId, {
+      strength: 5,
+      speed: 5,
+      ...matchup.predatorStats,
+    });
+    setCombatStats(gameState, claims, encounter.preyId, {
+      strength: 5,
+      speed: 5,
+      ...matchup.preyStats,
+    });
+
+    gameState.chooseCombatAction(
+      encounter.predatorId,
+      encounter.id,
+      matchup.predatorChoice,
+    );
+    const result = gameState.chooseCombatAction(
+      encounter.preyId,
+      encounter.id,
+      matchup.preyChoice,
+    );
+
+    assert.equal(result.outcome, matchup.outcome);
+    assert.equal(gameState.getPlayerCombatPassage(encounter.predatorId), passage);
+    assert.equal(gameState.getPlayerCombatPassage(encounter.preyId), passage);
+  }
+});
+
+test('combat misses cost predator size, spared prey keeps half strength, and starvation kills', () => {
+  const failedCombat = createCombatGame();
+  const failedPredator = failedCombat.gameState.players.get(
+    failedCombat.encounter.predatorId,
+  );
+  failedPredator.lifeState.runs[failedPredator.lifeState.currentRunIndex]
+    .foodsEaten.push({ name: 'Clam', foodSize: 10 });
+  failedCombat.gameState.syncPlayerSize(failedPredator);
+  setCombatStats(failedCombat.gameState, failedCombat.claims, failedCombat.encounter.predatorId, {
+    strength: 5,
+    speed: 1,
+  });
+  setCombatStats(failedCombat.gameState, failedCombat.claims, failedCombat.encounter.preyId, {
+    strength: 3,
+    speed: 3,
+  });
+  failedCombat.gameState.chooseCombatAction(
+    failedCombat.encounter.predatorId,
+    failedCombat.encounter.id,
+    'hear-it-out',
+  );
+  const escaped = failedCombat.gameState.chooseCombatAction(
+    failedCombat.encounter.preyId,
+    failedCombat.encounter.id,
+    'fight',
+  );
+  assert.equal(escaped.outcome, 'escaped');
+  assert.equal(
+    failedCombat.gameState.getPlayerVariables(failedCombat.encounter.predatorId).strength,
+    3,
+  );
+  assert.equal(
+    failedCombat.gameState.getPlayerLifecycle(failedCombat.encounter.predatorId)
+      .lastActionResult.changes.strength,
+    -2,
+  );
+  assert.equal(failedCombat.gameState.isPlayerAlive(failedCombat.encounter.predatorId), true);
+
+  const sparedCombat = createCombatGame();
+  setCombatStats(sparedCombat.gameState, sparedCombat.claims, sparedCombat.encounter.predatorId, {
+    strength: 4,
+    speed: 5,
+  });
+  setCombatStats(sparedCombat.gameState, sparedCombat.claims, sparedCombat.encounter.preyId, {
+    strength: 7,
+    speed: 5,
+  });
+  sparedCombat.gameState.chooseCombatAction(
+    sparedCombat.encounter.predatorId,
+    sparedCombat.encounter.id,
+    'hear-it-out',
+  );
+  const spared = sparedCombat.gameState.chooseCombatAction(
+    sparedCombat.encounter.preyId,
+    sparedCombat.encounter.id,
+    'give-up',
+  );
+  assert.equal(spared.outcome, 'spared');
+  assert.equal(
+    sparedCombat.gameState.getPlayerVariables(sparedCombat.encounter.preyId).strength,
+    3,
+  );
+  assert.equal(
+    sparedCombat.gameState.getPlayerLifecycle(sparedCombat.encounter.preyId)
+      .lastActionResult.changes.strength,
+    -4,
+  );
+  assert.equal(
+    sparedCombat.gameState.getPlayerVariables(sparedCombat.encounter.predatorId).strength,
+    3,
+  );
+  assert.equal(sparedCombat.gameState.isPlayerAlive(sparedCombat.encounter.preyId), true);
+  assert.equal(sparedCombat.gameState.isPlayerAlive(sparedCombat.encounter.predatorId), true);
+  assert.equal(
+    sparedCombat.gameState.getPlayerLifecycle(sparedCombat.encounter.predatorId)
+      .runs[0].foodsEaten.length,
+    0,
+  );
+  const sparedState = new GameState();
+  sparedState.restorePersistentState(sparedCombat.gameState.getPersistentState());
+  assert.equal(
+    sparedState.getPlayerCombatState(sparedCombat.encounter.preyId).outcome,
+    'spared',
+  );
+  assert.equal(
+    sparedState.getPlayerCombatPassage(sparedCombat.encounter.preyId),
+    '04-Combat-Hear-It-Out-Give-Up-001',
+  );
+
+  const starvationCombat = createCombatGame();
+  const starvingPredator = starvationCombat.gameState.players.get(
+    starvationCombat.encounter.predatorId,
+  );
+  starvingPredator.lifeState.runs[starvingPredator.lifeState.currentRunIndex]
+    .foodsEaten.push({ name: 'Clam', foodSize: 10 });
+  starvationCombat.gameState.syncPlayerSize(starvingPredator);
+  setCombatStats(
+    starvationCombat.gameState,
+    starvationCombat.claims,
+    starvationCombat.encounter.predatorId,
+    { strength: 2, speed: 1 },
+  );
+  setCombatStats(
+    starvationCombat.gameState,
+    starvationCombat.claims,
+    starvationCombat.encounter.preyId,
+    { strength: 3, speed: 1 },
+  );
+  starvationCombat.gameState.chooseCombatAction(
+    starvationCombat.encounter.predatorId,
+    starvationCombat.encounter.id,
+    'slurp',
+  );
+  const escapedPredator = starvationCombat.gameState.chooseCombatAction(
+    starvationCombat.encounter.preyId,
+    starvationCombat.encounter.id,
+    'fight',
+  );
+  assert.equal(escapedPredator.outcome, 'escaped');
+  assert.equal(starvationCombat.gameState.isPlayerAlive(starvationCombat.encounter.predatorId), false);
+  assert.equal(starvationCombat.gameState.isPlayerAlive(starvationCombat.encounter.preyId), true);
+  assert.equal(
+    starvationCombat.gameState.getPlayerLifecycle(starvationCombat.encounter.predatorId)
+      .lastActionResult.changes.strength,
+    -2,
+  );
+  assert.equal(
+    starvationCombat.gameState.continueCombatResult(
+      starvationCombat.encounter.predatorId,
+      starvationCombat.encounter.id,
+    ).passage,
+    '01-Death-001',
+  );
 });
 
 test('combat deaths add the prey name and size to predator history; give-up always dies', () => {
@@ -488,7 +741,7 @@ test('combat deaths add the prey name and size to predator history; give-up alwa
   setCombatStats(gameState, claims, currentEncounter.predatorId, { strength: 5, speed: 5 });
   setCombatStats(gameState, claims, currentEncounter.preyId, { strength: 5, speed: 5 });
 
-  gameState.chooseCombatAction(currentEncounter.predatorId, currentEncounter.id, 'hear-it-out');
+  gameState.chooseCombatAction(currentEncounter.predatorId, currentEncounter.id, 'gulp');
   const giveUp = gameState.chooseCombatAction(
     currentEncounter.preyId,
     currentEncounter.id,
@@ -509,8 +762,14 @@ test('combat deaths add the prey name and size to predator history; give-up alwa
     name: gameState.getPlayerVariables(currentEncounter.preyId).name,
     foodSize: 1,
   });
-  assert.equal(gameState.getPlayerCombatPassage(currentEncounter.predatorId), '04-Predator-Surrendered-001');
-  assert.equal(gameState.getPlayerCombatPassage(currentEncounter.preyId), '04-Prey-Surrendered-001');
+  assert.equal(
+    gameState.getPlayerCombatPassage(currentEncounter.predatorId),
+    '04-Combat-Gulp-Give-Up-001',
+  );
+  assert.equal(
+    gameState.getPlayerCombatPassage(currentEncounter.preyId),
+    '04-Combat-Gulp-Give-Up-001',
+  );
   assert.equal(
     gameState.continueCombatResult(currentEncounter.preyId, currentEncounter.id).passage,
     '01-Death-001',

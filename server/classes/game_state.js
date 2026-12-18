@@ -5,6 +5,23 @@ const { getGameMode, getModeOptions } = require('../game_modes');
 
 const GAME_ID_CHARACTERS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const PLAYER_CARD_STATES = new Set(['available', 'welcome']);
+const COMBAT_MATCHUP_PASSAGES = {
+  gulp: {
+    fight: '04-Combat-Gulp-Fight-001',
+    flee: '04-Combat-Gulp-Flee-001',
+    'give-up': '04-Combat-Gulp-Give-Up-001',
+  },
+  slurp: {
+    fight: '04-Combat-Slurp-Fight-001',
+    flee: '04-Combat-Slurp-Flee-001',
+    'give-up': '04-Combat-Slurp-Give-Up-001',
+  },
+  'hear-it-out': {
+    fight: '04-Combat-Hear-It-Out-Fight-001',
+    flee: '04-Combat-Hear-It-Out-Flee-001',
+    'give-up': '04-Combat-Hear-It-Out-Give-Up-001',
+  },
+};
 
 class GameState {
   constructor() {
@@ -655,6 +672,7 @@ class GameState {
       ? {
         ...this.combatEncounter,
         viewedResults: [...this.combatEncounter.viewedResults],
+        completedResults: [...this.combatEncounter.completedResults],
       }
       : null;
   }
@@ -664,7 +682,7 @@ class GameState {
     if (encounter === undefined || encounter === null) return null;
     const predatorChoices = ['gulp', 'slurp', 'hear-it-out'];
     const preyChoices = ['fight', 'flee', 'give-up'];
-    const outcomes = ['surrendered', 'eaten', 'escaped'];
+    const outcomes = ['surrendered', 'eaten', 'escaped', 'spared'];
     if (!encounter || typeof encounter !== 'object' || Array.isArray(encounter)
       || typeof encounter.id !== 'string'
       || !this.players.has(encounter.predatorId)
@@ -757,10 +775,20 @@ class GameState {
     const firstIndex = randomInt(eligible.length);
     const [firstId] = eligible.splice(firstIndex, 1);
     const secondId = eligible[randomInt(eligible.length)];
-    const firstSize = this.getPlayerSize(this.players.get(firstId));
-    const secondSize = this.getPlayerSize(this.players.get(secondId));
+    const firstPlayer = this.players.get(firstId);
+    const secondPlayer = this.players.get(secondId);
+    const firstSize = this.getPlayerSize(firstPlayer);
+    const secondSize = this.getPlayerSize(secondPlayer);
+    const firstFoodCount = firstPlayer.lifeState.runs[
+      firstPlayer.lifeState.currentRunIndex
+    ].foodsEaten.length;
+    const secondFoodCount = secondPlayer.lifeState.runs[
+      secondPlayer.lifeState.currentRunIndex
+    ].foodsEaten.length;
     const firstIsPredator = firstSize === secondSize
-      ? randomInt(2) === 0
+      ? firstFoodCount === secondFoodCount
+        ? randomInt(2) === 0
+        : firstFoodCount > secondFoodCount
       : firstSize > secondSize;
     const predatorId = firstIsPredator ? firstId : secondId;
     const preyId = firstIsPredator ? secondId : firstId;
@@ -825,7 +853,7 @@ class GameState {
     };
   }
 
-  // Route a combat participant to choices, the synchronized check, or their role's result.
+  // Route participants to choices or the shared passage for their matchup.
   getPlayerCombatPassage(playerId) {
     const combat = this.getPlayerCombatState(playerId);
     if (!combat) {
@@ -839,20 +867,12 @@ class GameState {
         ? '04-Combat-Waiting-001'
         : combat.role === 'predator' ? '04-Predator-001' : '04-Prey-001';
     }
-    if (encounter.status === 'check' && !encounter.viewedResults.includes(playerId)) {
-      return '04-Combat-Check-001';
-    }
     if (encounter.completedResults.includes(playerId)) {
       return this.isPlayerAlive(playerId)
         ? '04-Combat-001'
         : '01-Death-001';
     }
-    const outcomePassage = {
-      surrendered: 'Surrendered',
-      eaten: 'Eaten',
-      escaped: 'Escaped',
-    }[encounter.outcome];
-    return `04-${combat.role === 'predator' ? 'Predator' : 'Prey'}-${outcomePassage}-001`;
+    return COMBAT_MATCHUP_PASSAGES[encounter.predatorChoice][encounter.preyChoice];
   }
 
   // Record one role-specific choice and resolve the encounter only after both fish respond.
@@ -891,24 +911,29 @@ class GameState {
     encounter.predatorSpeed = predator.variables.speed;
     encounter.preySpeed = prey.variables.speed;
     if (encounter.preyChoice === 'give-up') {
-      encounter.outcome = 'surrendered';
+      encounter.outcome = encounter.predatorChoice === 'hear-it-out'
+        ? 'spared'
+        : 'surrendered';
     } else if (encounter.predatorChoice === 'hear-it-out') {
       encounter.outcome = 'escaped';
-    } else if (encounter.preyChoice === 'fight') {
-      encounter.outcome = encounter.preyStrength > encounter.predatorStrength
-        ? 'escaped'
-        : 'eaten';
     } else {
-      encounter.outcome = encounter.preySpeed > encounter.predatorSpeed
+      const predatorCheck = encounter.predatorChoice === 'gulp'
+        ? encounter.predatorStrength
+        : encounter.predatorSpeed;
+      const preyCheck = encounter.preyChoice === 'fight'
+        ? encounter.preyStrength
+        : encounter.preySpeed;
+      encounter.outcome = preyCheck > predatorCheck
         ? 'escaped'
         : 'eaten';
     }
 
-    if (encounter.outcome !== 'escaped') {
+    const predatorSizeBefore = this.getPlayerSize(predator);
+    const predatorStrengthBefore = predator.variables.strength;
+    const preyStrengthBefore = prey.variables.strength;
+    if (encounter.outcome === 'surrendered' || encounter.outcome === 'eaten') {
       const preyRun = prey.lifeState.runs[prey.lifeState.currentRunIndex];
       const predatorRun = predator.lifeState.runs[predator.lifeState.currentRunIndex];
-      const predatorSizeBefore = this.getPlayerSize(predator);
-      const preyStrengthBefore = prey.variables.strength;
       predatorRun.foodsEaten.push({ name: preyRun.name, foodSize: encounter.preySize });
       this.syncPlayerSize(predator);
       predator.variables.status = 'Eating';
@@ -921,7 +946,7 @@ class GameState {
         action: 'combat',
         food: null,
         changes: {
-          strength: 0,
+          strength: predator.variables.strength - predatorStrengthBefore,
           speed: 0,
           mutation: 0,
           size: this.getPlayerSize(predator) - predatorSizeBefore,
@@ -940,23 +965,50 @@ class GameState {
         partChanges: [],
       };
     } else {
-      for (const player of [predator, prey]) {
-        player.lifeState.lastActionResult = {
-          action: 'combat',
-          food: null,
-          changes: { strength: 0, speed: 0, mutation: 0, size: 0 },
-          partChanges: [],
-        };
+      predator.variables.strength = Math.max(
+        0,
+        predatorStrengthBefore - predatorSizeBefore,
+      );
+      const predatorDied = predator.variables.strength === 0;
+      predator.variables.status = predatorDied ? 'dead' : 'Not Eating';
+      if (predatorDied) {
+        predator.lifeState.alive = false;
+        predator.lifeState.runs[predator.lifeState.currentRunIndex].deathCause = 'combat';
+        predator.lifeState.pendingFood = null;
       }
+      predator.lifeState.lastActionResult = {
+        action: 'combat',
+        food: null,
+        changes: {
+          strength: predator.variables.strength - predatorStrengthBefore,
+          speed: 0,
+          mutation: 0,
+          size: 0,
+        },
+        partChanges: [],
+      };
+
+      if (encounter.outcome === 'spared') {
+        prey.variables.strength = Math.max(1, Math.floor(preyStrengthBefore / 2));
+      }
+      prey.variables.status = 'Not Eating';
+      prey.lifeState.lastActionResult = {
+        action: 'combat',
+        food: null,
+        changes: {
+          strength: prey.variables.strength - preyStrengthBefore,
+          speed: 0,
+          mutation: 0,
+          size: 0,
+        },
+        partChanges: [],
+      };
     }
-    encounter.status = (
-      ['gulp', 'slurp'].includes(encounter.predatorChoice)
-      && ['fight', 'flee'].includes(encounter.preyChoice)
-    ) ? 'check' : 'complete';
+    encounter.status = 'complete';
     return { ok: true, resolved: true, outcome: encounter.outcome };
   }
 
-  // Persist that each participant has viewed both their check and final result passage.
+  // Persist that a dead participant has left the shared matchup passage.
   continueCombatResult(playerId, encounterId) {
     playerId = this.findPlayerId(playerId);
     const encounter = this.combatEncounter;
@@ -968,9 +1020,7 @@ class GameState {
     if (!this.getPlayerCombatState(playerId)) {
       return { ok: false, error: 'combat_result_unavailable' };
     }
-    if (encounter.status === 'check' && !encounter.viewedResults.includes(playerId)) {
-      encounter.viewedResults.push(playerId);
-    } else if (!encounter.completedResults.includes(playerId)) {
+    if (!encounter.completedResults.includes(playerId)) {
       encounter.completedResults.push(playerId);
     }
     return { ok: true, passage: this.getPlayerCombatPassage(playerId) };

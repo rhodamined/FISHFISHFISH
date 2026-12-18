@@ -3,104 +3,206 @@
 
 You are waiting for the next combat round.
 
-<<include "00-Your-Stats">>
-
-:: 04-Combat-New-Life-001
-<<set $status to "combat 1">>\
 <<include "00-Your-Stats">>\
-
-Your new fish is ready, but combat for new lives is not available yet.
 
 :: 04-Predator-001
 
-<<include "00-Your-Stats">>
+<<include "00-Your-Stats">>\
 
 You see a smaller fish. Its name is $otherFishName.
 
 You are so hungry.
 
-<<link "Gulp it">><<run window.FishGame.chooseCombatAction("gulp")>><</link>>
-<<link "Slurp it">><<run window.FishGame.chooseCombatAction("slurp")>><</link>>
-<<link "Hear it out">><<run window.FishGame.chooseCombatAction("hear-it-out")>><</link>>
+<<link "> Gulp it">><<run window.FishGame.chooseCombatAction("gulp")>><</link>>
+<<link "> Slurp it">><<run window.FishGame.chooseCombatAction("slurp")>><</link>>
+<<link "> Hear it out">><<run window.FishGame.chooseCombatAction("hear-it-out")>><</link>>
 
 :: 04-Prey-001
 
-<<include "00-Your-Stats">>
+<<include "00-Your-Stats">>\
 
-$predator is going to eat you.
+$predator is going to eat you!!
 
-<<link "Fight">><<run window.FishGame.chooseCombatAction("fight")>><</link>>
-<<link "Flee">><<run window.FishGame.chooseCombatAction("flee")>><</link>>
-<<link "Give up">><<run window.FishGame.chooseCombatAction("give-up")>><</link>>
+<<link "> Fight">><<run window.FishGame.chooseCombatAction("fight")>><</link>>
+<<link "> Flee">><<run window.FishGame.chooseCombatAction("flee")>><</link>>
+<<link "> Give up">><<run window.FishGame.chooseCombatAction("give-up")>><</link>>
 
 :: 04-Combat-Waiting-001
 
-<<include "00-Your-Stats">>
+<<include "00-Your-Stats">>\
 
-Your choice is recorded. Waiting for the other fish.
+You've made your choice.
 
-:: 04-Combat-Check-001
+Waiting for the other fish...
 
-<<include "00-Your-Stats">>
+:: 04-Combat-Gulp-Fight-001
 
-<<if $combat.preyChoice === "fight">>
-  The strength check:
-  $combat.preyName strength: $combat.preyStrength
-  $combat.predatorName strength: $combat.predatorStrength
-<<else>>
-  The speed check:
-  $combat.preyName speed: $combat.preySpeed
-  $combat.predatorName speed: $combat.predatorSpeed
-<</if>>
+<<include "00-Your-Stats">>\
+
+$combat.predatorName strength: $combat.predatorStrength
+$combat.preyName strength: $combat.preyStrength
 
 <<if $combat.outcome === "escaped">>
-  The smaller fish gets away.
+  <<if $combat.role === "predator">>
+    $preyName escaped.
+  <<else>>
+    You escaped $predator.
+  <</if>>
 <<else>>
-  The smaller fish is eaten.
+  <<if $combat.role === "predator">>
+    You ate $preyName.
+  <<else>>
+    You could not overcome $predator's strength. $predator ate you.
+  <</if>>
 <</if>>
 
-<<link "Continue">><<run window.FishGame.continueCombat()>><</link>>
+<<if $status === "dead">><<run window.FishGame.continueCombat()>><</if>>
 
-:: 04-Predator-Surrendered-001
+:: 04-Combat-Gulp-Flee-001
 
-<<include "00-Your-Stats">>
+<<include "00-Your-Stats">>\
 
-$preyName gave up. You ate $preyName and gained $combat.preySize size.
+$combat.predatorName strength: $combat.predatorStrength
+$combat.preyName speed: $combat.preySpeed
 
-:: 04-Predator-Eaten-001
+<<if $combat.outcome === "escaped">>
+  <<if $combat.role === "predator">>
+    $preyName was faster than you are strong. $preyName escaped.
+  <<else>>
+    You escaped from $predator.
+  <</if>>
+<<else>>
+  <<if $combat.role === "predator">>
+    Your are stronger than $preyName is fast. You ate $preyName.
+  <<else>>
+    $predator ate you.
+  <</if>>
+<</if>>
 
-<<include "00-Your-Stats">>
+<<if $status === "dead">><<run window.FishGame.continueCombat()>><</if>>
 
-$preyName could not escape. You ate $preyName and gained $combat.preySize size.
+:: 04-Combat-Gulp-Give-Up-001
 
-:: 04-Predator-Escaped-001
+<<include "00-Your-Stats">>\
 
-<<include "00-Your-Stats">>
+<<if $combat.role === "predator">>
+  $preyName gave up. You ate $preyName and gained $combat.preySize size.
+<<else>>
+  You gave up. $predator ate you.
+<</if>>
 
-$preyName got away.
+<<if $status === "dead">><<run window.FishGame.continueCombat()>><</if>>
+
+:: 04-Combat-Slurp-Fight-001
+
+<<include "00-Your-Stats">>\
+
+$combat.predatorName speed: $combat.predatorSpeed
+$combat.preyName strength: $combat.preyStrength
+
+<<if $combat.outcome === "escaped">>
+  <<if $combat.role === "predator">>
+    $preyName is stronger than you are fast. $preyName escaped.
+  <<else>>
+    You are stronger than $predator is fast. You escaped.
+  <</if>>
+<<else>>
+  <<if $combat.role === "predator">>
+    You are faster than $preyName is strong. You ate $preyName and gained $combat.preySize size.
+  <<else>>
+    Your strength could not overcome $predator's speed. $predator ate you.
+  <</if>>
+<</if>>
+
+<<if $status === "dead">><<run window.FishGame.continueCombat()>><</if>>
+
+:: 04-Combat-Slurp-Flee-001
+
+<<include "00-Your-Stats">>\
+
+$combat.predatorName speed: $combat.predatorSpeed
+$combat.preyName speed: $combat.preySpeed
+
+<<if $combat.outcome === "escaped">>
+  <<if $combat.role === "predator">>
+    You're too slow. $preyName escaped.
+  <<else>>
+    $predator is too slow. You escaped.
+  <</if>>
+<<else>>
+  <<if $combat.role === "predator">>
+    $preyName is too slow. You ate $preyName and gained $combat.preySize size.
+  <<else>>
+    YYou're too slow. $predator ate you.
+  <</if>>
+<</if>>
+
+<<if $status === "dead">><<run window.FishGame.continueCombat()>><</if>>
+
+:: 04-Combat-Slurp-Give-Up-001
+
+<<include "00-Your-Stats">>\
+
+<<if $combat.role === "predator">>
+  $preyName gave up. You ate $preyName and gained $combat.preySize size.
+<<else>>
+  You gave up. $predator ate you.
+<</if>>
+
+<<if $status === "dead">><<run window.FishGame.continueCombat()>><</if>>
+
+:: 04-Combat-Hear-It-Out-Fight-001
+
+<<include "00-Your-Stats">>\
+
+<<if $combat.role === "predator">>
+  You heard $preyName out, but they escaped. 
+
+  You are so hungry.
+<<else>>
+  $predator heard you out. 
+  
+  You escaped.
+<</if>>
+
+<<if $status === "dead">><<run window.FishGame.continueCombat()>><</if>>
+
+:: 04-Combat-Hear-It-Out-Flee-001
+
+<<include "00-Your-Stats">>\
+
+<<if $combat.role === "predator">>
+  You heard $preyName out, but they escaped. 
+<<else>>
+  $predator heard you out. You escaped.
+<</if>>
+
+<<if $status === "dead">><<run window.FishGame.continueCombat()>><</if>>
+
+:: 04-Combat-Hear-It-Out-Give-Up-001
+
+<<include "00-Your-Stats">>\
+
+<<if $combat.role === "predator">>
+  $preyName gave up, but you spared them. 
+<<else>>
+  You gave up, but $predator spared you. Your ego takes a beating.
+<</if>>
+
+<<if $status === "dead">><<run window.FishGame.continueCombat()>><</if>>
 
 :: 04-Prey-Surrendered-001
 
-<<include "00-Your-Stats">>
+<<include "00-Your-Stats">>\
 
 You gave up. $predator ate you.
 
-<<link "Continue">><<goto "01-Death-001">><</link>>
+<<run window.FishGame.continueCombat()>>
 
 :: 04-Prey-Eaten-001
 
-<<include "00-Your-Stats">>
+<<include "00-Your-Stats">>\
 
 You lost the combat check. $predator ate you.
 
-<<link "Continue">><<goto "01-Death-001">><</link>>
-
-:: 04-Prey-Escaped-001
-
-<<include "00-Your-Stats">>
-
-You got away from $predator.
-
-> Fight
-> Flee
-> Give up
+<<run window.FishGame.continueCombat()>>

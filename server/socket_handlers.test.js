@@ -317,10 +317,11 @@ test('resolves food on the server, routes death, and keeps dead players out of n
       event.event === 'game:combat:resolved'
       && event.room === `player:${currentEncounter.predatorId}`
     )));
-    assert.ok(broadcasts.some((event) => (
+    assert.ok(!broadcasts.some((event) => (
       event.event === 'game:combat:resolved'
       && event.room === `player:${currentEncounter.preyId}`
     )));
+    assert.equal(response.passage, '04-Combat-Hear-It-Out-Flee-001');
 
     const nonCombatantId = playerIds.find((playerId) => (
       playerId !== currentEncounter.predatorId && playerId !== currentEncounter.preyId

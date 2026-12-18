@@ -5,9 +5,9 @@
 <<if $deathCause is "declining">>\
 You did not eat the $currentFood.name. You lost <<print -$lastActionResult.changes.strength>> strength.
 
-You were so hungry that you died.
+@@.red;You were so hungry that you died.@@
 <<else>>\
-You died in combat.
+@@.red;You were eaten.@@
 <</if>>
 
 

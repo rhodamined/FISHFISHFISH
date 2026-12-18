@@ -252,7 +252,7 @@
     });
   };
 
-  // Record that the participant viewed the stat check before opening their outcome passage.
+  // Persist completion of a combat result before routing the participant onward.
   const continueCombat = () => {
     const combat = window.SugarCube?.State?.variables?.combat;
     if (!socket.connected || !joinedPlayerId || !playerToken || !combat?.encounterId) {

@@ -34,21 +34,31 @@ not revisited.
 ### Combat 1 rounds
 
 The server selects two joined, named, living fish uniformly from the eligible
-pool. The larger fish is predator; equal-size fish are assigned roles randomly.
-Pairing is isolated in `GameState.startCombatRound()` so future conditional
-selection weights can replace the uniform draw without moving authority to the
-client. The predator sees `04-Predator-001` and chooses `gulp`, `slurp`, or
+pool. The larger fish is predator. If their sizes are equal, the fish with more
+items in its current run's `foodsEaten` history is predator; if that count also
+ties, roles are assigned randomly. Pairing is isolated in
+`GameState.startCombatRound()` so future conditional selection weights can
+replace the uniform draw without moving authority to the client. The predator
+sees `04-Predator-001` and chooses `gulp`, `slurp`, or
 `hear-it-out`; the prey sees `04-Prey-001` and chooses `fight`, `flee`, or
 `give-up`. Each choice is bound to the persisted encounter ID and resolves
 only after both choices are saved.
 
-Give up always kills the prey. Hear it out lets a fighting or fleeing prey
-escape. Against gulp/slurp, Fight compares strength and Flee compares speed;
-the prey escapes only when its stat is strictly greater, so ties mean the prey
-dies. Gulp/slurp plus Fight/Flee sends both participants to
-`04-Combat-Check-001` to display the relevant stat values before their
-role-specific outcome passage. Other outcomes route directly to one of three
-result passages for each role: surrendered, eaten, or escaped.
+The nine predator/prey choice pairs each route both players to one shared,
+matchup-specific passage with role-conditional text. Gulp + Fight compares
+strength to strength; Gulp + Flee compares predator strength to prey speed;
+Slurp + Fight compares predator speed to prey strength; and Slurp + Flee
+compares speed to speed. In all four checks, the prey escapes only when its
+compared stat is strictly greater; ties favor the predator. Gulp/Slurp + Give
+up kills and feeds the prey to the predator. Hear it out + Fight/Flee lets the
+prey escape without a check. Hear it out + Give up spares the prey and sets its
+strength to half, rounded down with a minimum of one.
+
+Whenever the predator does not eat, its strength decreases by its current fish
+size, clamped at zero. Reaching zero kills the predator. A participant who
+dies automatically acknowledges the shared matchup passage through the server
+and proceeds to `01-Death-001`; living participants wait there for the next
+dashboard **Feeding time** trigger.
 
 When prey dies, the predator records the prey's fish name as an eaten item and
 adds the prey's current fish size as that item's `foodSize`. Fish size is
@@ -60,8 +70,8 @@ dashboard **Feeding time** click cancels an unresolved encounter, selects a
 fresh pair, and advances the Feeding 2 size/click progression for the other
 active fish. Offers and combat state are saved before clients are notified;
 save failures restore the previous encounter, offers, and participant runs.
-Reconnecting players are routed to their current role, waiting, stat-check, or
-result passage. The server rejects choices submitted against a cancelled or
+Reconnecting players are routed to their current role, waiting, matchup, or
+death passage. The server rejects choices submitted against a cancelled or
 already-resolved encounter.
 
 ## Current food synchronization
@@ -110,17 +120,19 @@ with the current `encounterId` through `FishGame.chooseCombatAction()`. The
 server accepts only the choice valid for that player's role, persists it, and
 waits for the other participant. Once both choices are recorded, it persists
 the outcome and updated player/run state before sending
-`game:combat:resolved` to both players. Gulp/slurp plus Fight/Flee first routes
-both players to the stat-check passage; each participant's Continue action is
-persisted before routing to their own outcome passage. A result passage's
-Continue action is also persisted; dead prey then proceeds to `01-Death-001`.
+`game:combat:resolved` to both players. Both players are routed to the shared
+passage for their exact choice pair, where the applicable stat check and
+outcome are shown without a separate check/result hop. If a participant is
+dead, the passage automatically calls the persisted Continue action to route
+them to `01-Death-001`. Living players remain on the result passage until the
+dashboard's next **Feeding time** trigger.
 
 The dashboard's **Feeding time** press is the only combat round-advance
 control. It cancels the previous encounter, creates a new pair, clears stale
 pending offers, and issues Feeding 2 offers to the other active fish. Every
 choice carries an encounter ID, so a client action from a cancelled round
 cannot affect the new one. On reconnect, the server routes each client to its
-current role choice, waiting, stat-check, outcome, or death passage.
+current role choice, waiting, matchup, or death passage.
 
 ## Player runs and death
 
@@ -186,9 +198,9 @@ run in Feeding 1 or Feeding 2 uses the current shared mode without resetting
 its progress; in Feeding 2, only that player's encountered-food pool resets.
 A new run in Combat 1 is
 eligible for a later pairing and receives a Feeding 2 offer when one is
-available and the player is not currently assigned to combat. A dead prey
-reconnects to its combat result passage until it continues; it then returns to
-`01-Death-001`. Dead players are not navigated by subsequent dashboard mode
+available and the player is not currently assigned to combat. Any participant
+who dies in combat reconnects to `01-Death-001` after their passage completion
+is persisted. Dead players are not navigated by subsequent dashboard mode
 changes.
 
 ## Feeding order and progress
@@ -218,7 +230,7 @@ fish not selected into the new encounter.
 | Feeding 2 database | Google Sheets worksheet index 3, normalized by the server | Sheet `Size` maps to application field `foodSize`; data is loaded at startup and new-game time and persisted separately from Feeding 1. Legacy save records using `size` are normalized to `foodSize`. |
 | Feeding 2 food-size progression and per-player offers/history | Server game state | Persisted across restarts; global progression resets when entering Feeding 2 or starting a new game, and a player's encountered pool also resets at the start of each run. |
 | Fish Parts database | Google Sheets worksheet index 1, normalized by the server | Columns A-F define part, default count, minimum mutation score, mutation weight, and inclusive minimum/maximum change. Loaded for a new game and persisted with it; legacy saved games do not fetch this sheet during food-data upgrades. |
-| Combat encounter, choices, stat checks, and result routing | Server game state | Pair, roles, run identities, choices, outcome, stat snapshot, and each participant's result-passage progress are persisted. A new Feeding time round replaces the encounter. |
+| Combat encounter, choices, matchup outcomes, and death routing | Server game state | Pair, roles, run identities, choices, outcome, stat snapshot, and each participant's death-passage completion are persisted. A new Feeding time round replaces the encounter. |
 | Player variables | Server game state, synchronized from SugarCube | Defaults and supported keys are defined in `shared/player-variables.js`; values are persisted per player and returned on join/reconnect. Mutation and derived fish `size` are server-owned and cannot be overwritten by client synchronization. Twine's `StoryInit` defaults are tested against this contract. |
 | Player runs, death, mutation, fish-part counts, and pending food decision | Server game state | Persisted per Player ID; reset for a new game. Fish-part counts start at their configured defaults and carry forward across lives. The Feeding 2 encountered-food pool resets for that player at each new run. |
 
