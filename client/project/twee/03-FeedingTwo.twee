@@ -1,7 +1,8 @@
 :: 03-Food-001
 <<set $status to "hungry">>\
- ($currentFood.name)
+@@.gray;($currentFood.name)@@
 
+<<line_wave>>
 Is this food?
 
 <<link ">Eat this">>
@@ -10,6 +11,7 @@ Is this food?
 <<link ">Don't eat this">>
   <<run window.FishGame.resolveFood("decline")>>
 <</link>>
+<<line_wave>>
 
 
 :: 03-Ate-It
