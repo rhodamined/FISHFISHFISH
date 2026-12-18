@@ -131,8 +131,12 @@ The dashboard's **Feeding time** press is the only combat round-advance
 control. It cancels the previous encounter, creates a new pair, clears stale
 pending offers, and issues Feeding 2 offers to the other active fish. Every
 choice carries an encounter ID, so a client action from a cancelled round
-cannot affect the new one. On reconnect, the server routes each client to its
-current role choice, waiting, matchup, or death passage.
+cannot affect the new one. Assigning a pair resets only those two players'
+`lastActionResult` values to a zero-delta combat result and sends the updated
+lifecycle with the mode/round event; the resolved combat result replaces that
+reset. Other fish retain their previous action results. On reconnect, the
+server routes each client to its current role choice, waiting, matchup, or
+death passage.
 
 ## Player runs and death
 

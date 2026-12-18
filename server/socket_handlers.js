@@ -661,6 +661,7 @@ function registerSocketHandlers(
                 ? getPlayerModeFood(player.playerId, mode.id)
                 : food,
               combat: gameState.getPlayerCombatState?.(player.playerId) ?? null,
+              lifecycle: gameState.getPlayerLifecycle?.(player.playerId),
               playerPassage: getPlayerPassage(player.playerId, mode),
             });
           } else if (player.status === 'joined' && !playerHasStartedRun(player.playerId)) {
@@ -783,6 +784,7 @@ function registerSocketHandlers(
               io.to(`player:${playerId}`).emit('game:combat:round', {
                 combat: gameState.getPlayerCombatState(playerId),
                 food: getPlayerModeFood(playerId, 'combat-1'),
+                lifecycle: gameState.getPlayerLifecycle?.(playerId),
                 playerPassage: getPlayerPassage(playerId, gameState.getModeState()),
               });
             }

@@ -561,6 +561,7 @@
 
     activeModeId = payload.mode.id;
     window.SugarCube.State.variables.currentFood = payload.food ?? null;
+    restorePlayerLifecycle(payload.lifecycle);
     restoreCombatState(payload.combat);
     if (typeof payload.playerPassage === 'string') {
       window.SugarCube.Engine.play(payload.playerPassage);
@@ -584,6 +585,7 @@
   socket.on('game:combat:round', (payload) => {
     if (activeModeId !== 'combat-1' || !window.SugarCube?.State?.variables) return;
     window.SugarCube.State.variables.currentFood = payload.food ?? null;
+    restorePlayerLifecycle(payload.lifecycle);
     restoreCombatState(payload.combat);
     if (typeof payload.playerPassage === 'string') {
       window.SugarCube.Engine.play(payload.playerPassage);

@@ -387,8 +387,10 @@ cancels unresolved choices, selects a fresh pair, and advances Feeding 2 offers
 for the other active fish. Combat choices, round identity, stat-check results,
 and per-player result-passage progress are persisted. Reconnecting clients
 resume their server-assigned role and encounter passage; stale choices from
-cancelled rounds are rejected. The detailed flow and passage contract are in
-`docs/game-state-catalog.md`.
+cancelled rounds are rejected. Each selected fish's previous action result is
+cleared to a zero-delta combat result when the pair is assigned and synchronized
+to the client; combat resolution replaces it with the final combat result.
+The detailed flow and passage contract are in `docs/game-state-catalog.md`.
 
 **Try Again** creates a fresh run for the same Player ID using the original
 name followed by the next run number. It resets strength and speed, and carries

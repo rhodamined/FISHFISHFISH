@@ -156,7 +156,7 @@ $combat.preyName speed: $combat.preySpeed
 <<include "00-Your-Stats">>\
 
 <<if $combat.role === "predator">>
-  You heard $preyName out, but they escaped. 
+  You heard $preyName out. They fled! 
 
   You are so hungry.
 <<else>>
@@ -172,7 +172,9 @@ $combat.preyName speed: $combat.preySpeed
 <<include "00-Your-Stats">>\
 
 <<if $combat.role === "predator">>
-  You heard $preyName out, but they escaped. 
+  You heard $preyName out. They fled!
+
+  You are so hungry.
 <<else>>
   $predator heard you out. You escaped.
 <</if>>

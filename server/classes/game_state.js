@@ -792,6 +792,14 @@ class GameState {
       : firstSize > secondSize;
     const predatorId = firstIsPredator ? firstId : secondId;
     const preyId = firstIsPredator ? secondId : firstId;
+    for (const playerId of [predatorId, preyId]) {
+      this.players.get(playerId).lifeState.lastActionResult = {
+        action: 'combat',
+        food: null,
+        changes: { strength: 0, speed: 0, mutation: 0, size: 0 },
+        partChanges: [],
+      };
+    }
     this.combatEncounter = {
       id: randomUUID(),
       predatorId,

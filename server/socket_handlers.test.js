@@ -249,6 +249,16 @@ test('resolves food on the server, routes death, and keeps dead players out of n
     assert.equal(response.mode.hasFeedingControl, true);
     assert.ok(response.combatEncounter);
     const firstEncounter = response.combatEncounter;
+    const zeroCombatChanges = { strength: 0, speed: 0, mutation: 0, size: 0 };
+    const combatEntryEvent = broadcasts.find((event) => (
+      event.event === 'game:mode:changed'
+      && event.room === `player:${firstEncounter.predatorId}`
+    ));
+    assert.equal(combatEntryEvent.payload.lifecycle.lastActionResult.action, 'combat');
+    assert.deepEqual(
+      combatEntryEvent.payload.lifecycle.lastActionResult.changes,
+      zeroCombatChanges,
+    );
     const firstRoles = gameState.getDashboardState().players
       .filter((player) => player.combatRole);
     const firstOffers = gameState.getDashboardState().players
@@ -283,6 +293,19 @@ test('resolves food on the server, routes death, and keeps dead players out of n
     assert.equal(response.changed, true);
     assert.notEqual(response.combatEncounter.id, firstEncounter.id);
     assert.equal(response.progress.clicksAtSize, 1);
+    for (const playerId of [
+      response.combatEncounter.predatorId,
+      response.combatEncounter.preyId,
+    ]) {
+      const roundEvent = broadcasts
+        .filter((event) => (
+          event.event === 'game:combat:round'
+          && event.room === `player:${playerId}`
+        ))
+        .at(-1);
+      assert.equal(roundEvent.payload.lifecycle.lastActionResult.action, 'combat');
+      assert.deepEqual(roundEvent.payload.lifecycle.lastActionResult.changes, zeroCombatChanges);
+    }
     assert.ok(broadcasts.some((event) => (
       event.event === 'game:combat:round'
       && event.room === `player:${firstEncounter.preyId}`
@@ -313,6 +336,15 @@ test('resolves food on the server, routes death, and keeps dead players out of n
     });
     assert.equal(response.resolved, true);
     assert.equal(response.combat.outcome, 'escaped');
+    assert.deepEqual(response.lifecycle.lastActionResult.changes, zeroCombatChanges);
+    const predatorResolutionEvent = broadcasts.find((event) => (
+      event.event === 'game:combat:resolved'
+      && event.room === `player:${currentEncounter.predatorId}`
+    ));
+    assert.equal(
+      predatorResolutionEvent.payload.lifecycle.lastActionResult.changes.strength,
+      -1,
+    );
     assert.ok(broadcasts.some((event) => (
       event.event === 'game:combat:resolved'
       && event.room === `player:${currentEncounter.predatorId}`

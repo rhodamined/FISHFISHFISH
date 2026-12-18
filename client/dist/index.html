@@ -404,7 +404,7 @@ $combat.preyName speed: $combat.preySpeed
 &lt;&lt;if $status === &quot;dead&quot;&gt;&gt;&lt;&lt;run window.FishGame.continueCombat()&gt;&gt;&lt;&lt;/if&gt;&gt;</tw-passagedata><tw-passagedata pid="27" name="04-Combat-Hear-It-Out-Fight-001" tags="" position="850,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
 
 &lt;&lt;if $combat.role === &quot;predator&quot;&gt;&gt;
-  You heard $preyName out, but they escaped. 
+  You heard $preyName out. They fled! 
 
   You are so hungry.
 &lt;&lt;else&gt;&gt;
@@ -416,7 +416,9 @@ $combat.preyName speed: $combat.preySpeed
 &lt;&lt;if $status === &quot;dead&quot;&gt;&gt;&lt;&lt;run window.FishGame.continueCombat()&gt;&gt;&lt;&lt;/if&gt;&gt;</tw-passagedata><tw-passagedata pid="28" name="04-Combat-Hear-It-Out-Flee-001" tags="" position="975,350" size="100,100">&lt;&lt;include &quot;00-Your-Stats&quot;&gt;&gt;\
 
 &lt;&lt;if $combat.role === &quot;predator&quot;&gt;&gt;
-  You heard $preyName out, but they escaped. 
+  You heard $preyName out. They fled!
+
+  You are so hungry.
 &lt;&lt;else&gt;&gt;
   $predator heard you out. You escaped.
 &lt;&lt;/if&gt;&gt;

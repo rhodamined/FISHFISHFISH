@@ -445,6 +445,44 @@ test('combat pairs assign predator by size, food count, then random tie-break', 
   assert.notEqual(tieEncounter.predatorId, tieEncounter.preyId);
 });
 
+test('starting a combat round clears only the selected fish action results', () => {
+  const gameState = new GameState();
+  const playerIds = ['FISH1', 'FISH2', 'FISH3'];
+  gameState.startNewGame(playerIds);
+  const previousActionResult = {
+    action: 'eat',
+    food: null,
+    changes: { strength: 2, speed: 1, mutation: 0, size: 0 },
+    partChanges: [],
+  };
+  for (const [index, playerId] of playerIds.entries()) {
+    gameState.claimPlayerId(playerId);
+    gameState.startPlayerRun(playerId, `Fish${index + 1}`);
+    gameState.players.get(playerId).lifeState.lastActionResult = previousActionResult;
+  }
+
+  const encounter = gameState.startCombatRound(playerIds);
+  const noChangeCombatResult = {
+    action: 'combat',
+    food: null,
+    changes: { strength: 0, speed: 0, mutation: 0, size: 0 },
+    partChanges: [],
+  };
+  for (const playerId of [encounter.predatorId, encounter.preyId]) {
+    assert.deepEqual(
+      gameState.getPlayerLifecycle(playerId).lastActionResult,
+      noChangeCombatResult,
+    );
+  }
+  const nonCombatantId = playerIds.find((playerId) => (
+    playerId !== encounter.predatorId && playerId !== encounter.preyId
+  ));
+  assert.deepEqual(
+    gameState.getPlayerLifecycle(nonCombatantId).lastActionResult,
+    previousActionResult,
+  );
+});
+
 test('combat waits for both choices and routes both participants to their matchup passage', () => {
   const { gameState, claims, encounter } = createCombatGame();
   setCombatStats(gameState, claims, encounter.predatorId, { strength: 4, speed: 4 });
