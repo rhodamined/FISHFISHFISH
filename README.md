@@ -331,8 +331,8 @@ at `1`, while retaining the player's accumulated mutation. Each current-run
 food record stores its name and `foodSize` points. Fish size is derived as
 `1 + floor(sum(foodsEaten.foodSize) / 10)`: for example, totals of 0-9 points
 give size 1, 10-19 give size 2, and 20-29 give size 3. Ordinary food contributes
-its own `foodSize`; when prey is eaten, it contributes
-`floor(prey size / 4)` points. The ordered food-name list is displayed in the
+its own `foodSize`; when prey is eaten, its full size is recorded as the
+food's `foodSize`. The ordered food-name list is displayed in the
 `00-Eaten-Fish` passage included in the shared stats passage.
 
 The server validates each food choice and persists the result before the
@@ -382,11 +382,12 @@ required before resolution. A failed Fight strength check or Flee speed check
 kills the prey; the prey escapes only when its relevant stat is strictly higher
 than the predator's. Hear it out lets a fighting or fleeing prey escape. Give
 up always kills the prey. When the predator eats prey, including a surrender
-or an equal-size matchup, it records the prey's name in the current run, gains
-`floor(prey speed / 4)` speed, and contributes `floor(prey size / 4)` points
-toward its derived size. The speed and actual size deltas are recorded in
-`lastActionResult` for the stat widgets; size changes only when the accumulated
-points cross a ten-point threshold.
+or an equal-size matchup, it records the prey's name and full size in the
+current run's food history. That full prey size contributes to the predator's
+derived size using the normal ten-point threshold. The predator also gains
+`max(1, floor(prey strength / 4))` strength and
+`max(1, floor(prey speed / 4))` speed. The actual strength, speed, and size
+deltas are recorded in `lastActionResult` for the stat widgets.
 
 The dashboard's **Feeding time** button starts the next combat round: it
 cancels unresolved choices, selects a fresh pair, and advances Feeding 2 offers

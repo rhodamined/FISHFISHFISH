@@ -795,7 +795,7 @@ test('combat deaths record prey bonuses; give-up always dies', () => {
   gameState.startCombatRound([encounter.predatorId, encounter.preyId]);
   const currentEncounter = gameState.cloneCombatEncounter();
   setCombatStats(gameState, claims, currentEncounter.predatorId, { strength: 5, speed: 5 });
-  setCombatStats(gameState, claims, currentEncounter.preyId, { strength: 5, speed: 7 });
+  setCombatStats(gameState, claims, currentEncounter.preyId, { strength: 8, speed: 12 });
 
   gameState.chooseCombatAction(currentEncounter.predatorId, currentEncounter.id, 'gulp');
   const giveUp = gameState.chooseCombatAction(
@@ -806,14 +806,19 @@ test('combat deaths record prey bonuses; give-up always dies', () => {
   assert.equal(giveUp.outcome, 'surrendered');
   assert.equal(gameState.isPlayerAlive(currentEncounter.preyId), false);
   assert.equal(gameState.getPlayerVariables(currentEncounter.predatorId).size, 5);
-  assert.equal(gameState.getPlayerVariables(currentEncounter.predatorId).speed, 6);
+  assert.equal(gameState.getPlayerVariables(currentEncounter.predatorId).strength, 7);
+  assert.equal(gameState.getPlayerVariables(currentEncounter.predatorId).speed, 8);
   assert.equal(
     gameState.getPlayerLifecycle(currentEncounter.predatorId).lastActionResult.changes.size,
     1,
   );
   assert.equal(
+    gameState.getPlayerLifecycle(currentEncounter.predatorId).lastActionResult.changes.strength,
+    2,
+  );
+  assert.equal(
     gameState.getPlayerLifecycle(currentEncounter.predatorId).lastActionResult.changes.speed,
-    1,
+    3,
   );
   assert.equal(
     gameState.getPlayerLifecycle(currentEncounter.preyId).lastActionResult.changes.size,
@@ -821,7 +826,7 @@ test('combat deaths record prey bonuses; give-up always dies', () => {
   );
   assert.deepEqual(gameState.getPlayerLifecycle(currentEncounter.predatorId).runs[0].foodsEaten.at(-1), {
     name: gameState.getPlayerVariables(currentEncounter.preyId).name,
-    foodSize: 1,
+    foodSize: currentEncounter.preySize,
   });
   assert.equal(
     gameState.getPlayerCombatPassage(currentEncounter.predatorId),
@@ -843,8 +848,8 @@ test('combat deaths record prey bonuses; give-up always dies', () => {
     speed: 5,
   });
   setCombatStats(failedFight.gameState, failedFight.claims, failedFight.encounter.preyId, {
-    strength: 5,
-    speed: 5,
+    strength: 3,
+    speed: 3,
   });
   failedFight.gameState.chooseCombatAction(
     failedFight.encounter.predatorId,
@@ -859,7 +864,13 @@ test('combat deaths record prey bonuses; give-up always dies', () => {
   assert.equal(failedResult.outcome, 'eaten');
   assert.equal(failedFight.gameState.isPlayerAlive(failedFight.encounter.preyId), false);
   assert.equal(failedFight.gameState.getPlayerVariables(failedFight.encounter.predatorId).size, 1);
+  assert.equal(failedFight.gameState.getPlayerVariables(failedFight.encounter.predatorId).strength, 6);
   assert.equal(failedFight.gameState.getPlayerVariables(failedFight.encounter.predatorId).speed, 6);
+  assert.equal(
+    failedFight.gameState.getPlayerLifecycle(failedFight.encounter.predatorId)
+      .lastActionResult.changes.strength,
+    1,
+  );
   assert.equal(
     failedFight.gameState.getPlayerLifecycle(failedFight.encounter.predatorId)
       .lastActionResult.changes.size,
@@ -873,14 +884,14 @@ test('combat deaths record prey bonuses; give-up always dies', () => {
   assert.equal(
     failedFight.gameState.getPlayerLifecycle(failedFight.encounter.predatorId)
       .runs[0].foodsEaten.at(-1).foodSize,
-    0,
+    failedFight.encounter.preySize,
   );
   const restoredFailedFight = new GameState();
   restoredFailedFight.restorePersistentState(failedFight.gameState.getPersistentState());
   assert.equal(
     restoredFailedFight.getPlayerLifecycle(failedFight.encounter.predatorId)
       .runs[0].foodsEaten.at(-1).foodSize,
-    0,
+    failedFight.encounter.preySize,
   );
 });
 

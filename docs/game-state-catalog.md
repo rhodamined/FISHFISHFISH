@@ -61,15 +61,17 @@ participant who dies automatically acknowledges the shared matchup passage
 through the server and proceeds to `01-Death-001`; living participants wait
 there for the next dashboard **Feeding time** trigger.
 
-When prey is eaten or surrenders, the predator records the prey's fish name as
-an eaten item and uses `floor(prey size / 4)` as that item's `foodSize`
-contribution, including in equal-size matchups. The predator also gains
-`floor(prey speed / 4)` speed. Fish size is derived as
+When prey is eaten or surrenders, the predator records the prey's fish name and
+full size as an eaten item, including in equal-size matchups. The prey's full
+size is stored as the item's `foodSize` and contributes to the predator's size
+through the normal threshold. The predator also gains
+`max(1, floor(prey strength / 4))` strength and
+`max(1, floor(prey speed / 4))` speed. Fish size is derived as
 `1 + floor(sum(currentRun.foodsEaten.foodSize) / 10)`, so the prey contribution
 is added to the predator's current-run total and size updates at each ten-point
 threshold. The prey's run is marked dead and the predator's size is recalculated
-from its current-run history. Combat records the effective speed and derived
-size deltas in `lastActionResult` for the stat widgets. Every
+from its current-run history. Combat records the effective strength, speed, and
+derived size deltas in `lastActionResult` for the stat widgets. Every
 dashboard **Feeding time** click cancels an unresolved encounter, selects a
 fresh pair, and advances the Feeding 2 size/click progression for the other
 active fish. Offers and combat state are saved before clients are notified;
