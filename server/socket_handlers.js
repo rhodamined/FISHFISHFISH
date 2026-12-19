@@ -12,6 +12,8 @@ function registerSocketHandlers(
 ) {
   let gameResetInProgress = false;
   let gameStateWrites = Promise.resolve();
+  let stopEverything = false;
+  const playerPassagesBeforeStop = new Map();
   const playerHasStartedRun = (playerId) => (
     typeof gameState.hasPlayerStartedRun === 'function'
       ? gameState.hasPlayerStartedRun(playerId)
@@ -59,6 +61,10 @@ function registerSocketHandlers(
       }
     }
     return mode.passage || '01-Fish-001';
+  };
+  const getCurrentPlayerPassage = (playerId) => {
+    const mode = gameState.getModeState?.();
+    return mode ? getPlayerPassage(playerId, mode) || '00-Enter-Name' : '00-Enter-Name';
   };
 
   // Register the per-client connection lifecycle and initial readiness event.
@@ -110,7 +116,69 @@ function registerSocketHandlers(
       });
       socket.emit('dashboard:mode-options', gameState.getModeOptions());
       socket.emit('dashboard:mode-state', gameState.getModeState());
+      socket.emit('dashboard:holding', { held: stopEverything });
       if (typeof acknowledge === 'function') acknowledge({ ok: true });
+    });
+
+    socket.on('dashboard:stop-everything:set', async (payload, acknowledge) => {
+      if (typeof acknowledge !== 'function') return;
+      if (!socket.data.dashboardAuthenticated) {
+        acknowledge({ ok: false, error: 'unauthorized' });
+        return;
+      }
+      if (gameResetInProgress) {
+        acknowledge({ ok: false, error: 'reset_in_progress' });
+        return;
+      }
+      if (typeof payload?.held !== 'boolean') {
+        acknowledge({ ok: false, error: 'invalid_request' });
+        return;
+      }
+
+      const setStopState = async () => {
+        if (gameResetInProgress) {
+          acknowledge({ ok: false, error: 'reset_in_progress' });
+          return;
+        }
+        if (stopEverything === payload.held) {
+          acknowledge({ ok: true, held: stopEverything });
+          return;
+        }
+
+        if (payload.held) {
+          playerPassagesBeforeStop.clear();
+          for (const player of gameState.getDashboardState().players) {
+            if (player.status !== 'joined') continue;
+            playerPassagesBeforeStop.set(
+              player.playerId,
+              getCurrentPlayerPassage(player.playerId),
+            );
+          }
+          stopEverything = true;
+          for (const playerId of playerPassagesBeforeStop.keys()) {
+            io.to(`player:${playerId}`).emit('game:stop-everything', {
+              held: true,
+              passage: '00-Holding',
+            });
+          }
+        } else {
+          stopEverything = false;
+          for (const [playerId, passage] of playerPassagesBeforeStop) {
+            io.to(`player:${playerId}`).emit('game:stop-everything', {
+              held: false,
+              passage,
+            });
+          }
+          playerPassagesBeforeStop.clear();
+        }
+
+        io.to('dashboard:admins').emit('dashboard:holding', { held: stopEverything });
+        acknowledge({ ok: true, held: stopEverything });
+      };
+
+      const pendingUpdate = gameStateWrites.then(setStopState, setStopState);
+      gameStateWrites = pendingUpdate.catch(() => {});
+      await pendingUpdate;
     });
 
     // Validate, persist, and broadcast an authenticated dashboard's status display preference.
@@ -926,6 +994,8 @@ function registerSocketHandlers(
         const state = gameState.getDashboardState();
         await saveGameState(gameState.getPersistentState());
         newStateSaved = true;
+        stopEverything = false;
+        playerPassagesBeforeStop.clear();
         for (const playerId of joinedPlayerIds) {
           const room = `player:${playerId}`;
           io.to(room).emit('game:reset', { gameID: state.gameID });
@@ -936,6 +1006,7 @@ function registerSocketHandlers(
           food: null,
           progress: gameState.getFeedingProgress(),
         });
+        io.to('dashboard:admins').emit('dashboard:holding', { held: false });
         io.to('dashboard:admins').emit('dashboard:mode-state', gameState.getModeState());
         io.to('dashboard:admins').emit('dashboard:state', state);
         console.info(`[Google Sheets] Sync successful for game ${state.gameID}: loaded ${state.players.length} player IDs, ${refreshedGameData.fishPartsDatabase.length} fish parts, ${refreshedGameData.foodDatabase.length} Feeding 1 foods, and ${refreshedGameData.feedingTwoFoodDatabase.length} Feeding 2 foods.`);
@@ -1045,6 +1116,13 @@ function registerSocketHandlers(
         const playerPassage = mode.mode
           ? getPlayerPassage(claim.playerId, mode.mode)
           : undefined;
+        if (stopEverything && !playerPassagesBeforeStop.has(claim.playerId)) {
+          playerPassagesBeforeStop.set(
+            claim.playerId,
+            playerPassage || '00-Enter-Name',
+          );
+        }
+        const passageForJoin = stopEverything ? '00-Holding' : playerPassage;
         const currentFood = lifecycle?.hasStartedRun && !lifecycle.alive
           ? lifecycle.deathCause === 'eating' ? lifecycle.deathFood : null
           : getPlayerModeFood(claim.playerId, mode.mode?.id);
@@ -1055,7 +1133,10 @@ function registerSocketHandlers(
           playerToken: claim.playerToken,
           variables: gameState.getPlayerVariables(claim.playerId),
           currentFood,
-          ...(lifecycle ? { lifecycle, playerPassage } : {}),
+          ...(lifecycle ? { lifecycle, playerPassage: passageForJoin } : {}),
+          ...(stopEverything
+            ? { holding: true, playerPassage: '00-Holding' }
+            : {}),
           ...(gameState.getPlayerCombatState?.(claim.playerId)
             ? { combat: gameState.getPlayerCombatState(claim.playerId) }
             : {}),

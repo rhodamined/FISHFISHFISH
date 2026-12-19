@@ -1199,7 +1199,7 @@ test('sends a dashboard snapshot to dashboard subscribers', async () => {
   await socket.handlers.get('dashboard:authenticate')({ password: 'jasper' }, () => {});
   socket.handlers.get('dashboard:subscribe')();
 
-  assert.deepEqual(socket.emitted.slice(-5), [
+  assert.deepEqual(socket.emitted.slice(-6), [
     { event: 'dashboard:state', payload: state },
     { event: 'dashboard:status-style', payload: { mode: 'full' } },
     {
@@ -1208,6 +1208,7 @@ test('sends a dashboard snapshot to dashboard subscribers', async () => {
     },
     { event: 'dashboard:mode-options', payload: gameState.getModeOptions() },
     { event: 'dashboard:mode-state', payload: gameState.getModeState() },
+    { event: 'dashboard:holding', payload: { held: false } },
   ]);
 });
 
@@ -1604,4 +1605,113 @@ test('keeps the active game intact when refreshing codes fails', async () => {
   assert.equal(gameState.findPlayerId('FISH1'), 'FISH1');
   assert.equal(gameState.getDashboardState().players.length, 10);
   assert.deepEqual(roomNotifications, []);
+});
+
+test('dashboard stop-everything redirects joined players, handles joins and reconnects, and restores saved passages', async () => {
+  let onConnection;
+  const roomEvents = [];
+  const io = {
+    on: (_event, handler) => { onConnection = handler; },
+    to: (room) => ({
+      emit: (event, payload) => roomEvents.push({ room, event, payload }),
+    }),
+  };
+  const GameState = require('./classes/game_state');
+  const gameState = new GameState();
+  gameState.startNewGame(['FISH1', 'FISH2', 'FISH3']);
+  assert.equal(gameState.startPlayerRun('FISH2', 'Nemo').ok, true);
+
+  const dashboard = new TestSocket();
+  const playerOne = new TestSocket();
+  const playerTwo = new TestSocket();
+  playerOne.id = 'player-one';
+  playerTwo.id = 'player-two';
+  registerHandlers(io, gameState);
+  onConnection(dashboard);
+  onConnection(playerOne);
+  onConnection(playerTwo);
+
+  let response;
+  await dashboard.handlers.get('dashboard:stop-everything:set')(
+    { held: true },
+    (result) => { response = result; },
+  );
+  assert.deepEqual(response, { ok: false, error: 'unauthorized' });
+
+  await dashboard.handlers.get('dashboard:authenticate')(
+    { password: 'jasper' },
+    () => {},
+  );
+
+  const join = async (socket, playerId, playerToken) => {
+    let joinResponse;
+    await socket.handlers.get('game:join')(
+      { playerId, ...(playerToken ? { playerToken } : {}) },
+      (result) => { joinResponse = result; },
+    );
+    return joinResponse;
+  };
+  const firstJoin = await join(playerOne, 'FISH1');
+  const secondJoin = await join(playerTwo, 'FISH2');
+  assert.equal(firstJoin.ok, true);
+  assert.equal(secondJoin.ok, true);
+
+  const originalPassages = {
+    FISH1: '00-Enter-Name',
+    FISH2: gameState.getModeState().passage || '01-Fish-001',
+  };
+  await dashboard.handlers.get('dashboard:stop-everything:set')(
+    { held: true },
+    (result) => { response = result; },
+  );
+  assert.deepEqual(response, { ok: true, held: true });
+  assert.deepEqual(
+    roomEvents
+      .filter(({ event }) => event === 'game:stop-everything')
+      .map(({ room, payload }) => [room, payload]),
+    [
+      ['player:FISH1', { held: true, passage: '00-Holding' }],
+      ['player:FISH2', { held: true, passage: '00-Holding' }],
+    ],
+  );
+
+  const disconnected = playerTwo.handlers.get('disconnect');
+  disconnected('client disconnect');
+  const playerTwoReconnect = new TestSocket();
+  playerTwoReconnect.id = 'player-two-reconnect';
+  onConnection(playerTwoReconnect);
+  const reconnectResponse = await join(
+    playerTwoReconnect,
+    'FISH2',
+    secondJoin.playerToken,
+  );
+  assert.equal(reconnectResponse.ok, true);
+  assert.equal(reconnectResponse.holding, true);
+  assert.equal(reconnectResponse.playerPassage, '00-Holding');
+
+  const playerThree = new TestSocket();
+  playerThree.id = 'player-three';
+  onConnection(playerThree);
+  const lateJoinResponse = await join(playerThree, 'FISH3');
+  assert.equal(lateJoinResponse.ok, true);
+  assert.equal(lateJoinResponse.holding, true);
+  assert.equal(lateJoinResponse.playerPassage, '00-Holding');
+
+  assert.equal(gameState.setMode('feeding-1').ok, true);
+  await dashboard.handlers.get('dashboard:stop-everything:set')(
+    { held: false },
+    (result) => { response = result; },
+  );
+  assert.deepEqual(response, { ok: true, held: false });
+
+  const restoredPassages = roomEvents
+    .filter(({ event, payload }) => (
+      event === 'game:stop-everything' && payload?.held === false
+    ))
+    .map(({ room, payload }) => [room, payload.passage]);
+  assert.deepEqual(restoredPassages, [
+    ['player:FISH1', originalPassages.FISH1],
+    ['player:FISH2', originalPassages.FISH2],
+    ['player:FISH3', '00-Enter-Name'],
+  ]);
 });

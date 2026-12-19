@@ -7,6 +7,8 @@
   const newGameButton = document.querySelector('#new-game-button');
   const feedingTimeButton = document.querySelector('#feeding-time-button');
   const feedingStatus = document.querySelector('#feeding-status');
+  const stopEverythingButton = document.querySelector('#stop-everything-button');
+  const stopEverythingStatus = document.querySelector('#stop-everything-status');
   const gameIdInfo = document.querySelector('#game-id-info');
   const gameIdDisplay = document.querySelector('#game-id');
   const statusDisplayControl = document.querySelector('#status-display-control');
@@ -29,6 +31,8 @@
   };
   let currentFood = null;
   let feedingProgress = { index: 0, total: 0 };
+  let stopEverythingHeld = false;
+  let stopEverythingPending = false;
 
   const createAquariumImage = (index, player) => {
     let layout = aquariumLayouts.get(index);
@@ -66,6 +70,13 @@
     grid.querySelectorAll('.game-statuses').forEach((statuses) => {
       statuses.dataset.displayMode = mode;
     });
+  };
+
+  const renderStopEverything = (held) => {
+    stopEverythingHeld = held;
+    stopEverythingButton.textContent = held ? 'Resume everyone' : 'Stop everything';
+    stopEverythingButton.setAttribute('aria-pressed', String(held));
+    stopEverythingButton.disabled = !authenticated || stopEverythingPending;
   };
 
   // Render the current game ID and player availability as dashboard cards.
@@ -213,13 +224,16 @@
     socket.timeout(5000).emit('dashboard:authenticate', { password }, (timeoutError, response) => {
       if (timeoutError || !response?.ok) {
         authenticated = false;
+        stopEverythingPending = false;
         dashboardPassword = '';
         loginForm.hidden = false;
         gameModeControl.hidden = true;
         gameModeSelect.disabled = true;
         feedingTimeButton.hidden = true;
+        stopEverythingButton.hidden = true;
         newGameButton.disabled = true;
         feedingTimeButton.disabled = true;
+        stopEverythingButton.disabled = true;
         gameIdInfo.hidden = true;
         statusDisplayControl.hidden = true;
         statusDisplayMode.disabled = true;
@@ -238,6 +252,8 @@
       statusDisplayControl.hidden = false;
       statusDisplayMode.disabled = false;
       newGameButton.disabled = false;
+      stopEverythingButton.hidden = false;
+      stopEverythingButton.disabled = false;
       renderModeDisplay();
       socket.emit('dashboard:subscribe');
     });
@@ -364,6 +380,32 @@
     });
   });
 
+  stopEverythingButton.addEventListener('click', () => {
+    if (!authenticated) return;
+
+    stopEverythingPending = true;
+    stopEverythingButton.disabled = true;
+    stopEverythingStatus.textContent = stopEverythingHeld
+      ? 'Resuming everyone...'
+      : 'Moving everyone to Holding...';
+    socket.timeout(5000).emit(
+      'dashboard:stop-everything:set',
+      { held: !stopEverythingHeld },
+      (timeoutError, response) => {
+        stopEverythingPending = false;
+        if (timeoutError || !response?.ok) {
+          if (typeof response?.held === 'boolean') renderStopEverything(response.held);
+          else stopEverythingButton.disabled = !authenticated;
+          stopEverythingStatus.textContent = 'Unable to change the stop-everything state.';
+          return;
+        }
+
+        renderStopEverything(response.held);
+        stopEverythingStatus.textContent = '';
+      },
+    );
+  });
+
   const renderFeedingFood = (food, progress) => {
     currentFood = food ? { ...food } : null;
     if (progress
@@ -458,6 +500,11 @@
     renderModeOptions();
   });
   socket.on('dashboard:mode-state', renderModeState);
+  socket.on('dashboard:holding', (payload) => {
+    if (typeof payload?.held !== 'boolean') return;
+    renderStopEverything(payload.held);
+    stopEverythingStatus.textContent = '';
+  });
   socket.on('dashboard:feeding-food', (payload) => (
     renderFeedingFood(payload?.food, payload?.progress)
   ));
@@ -471,8 +518,11 @@
     socketStatus.textContent = 'RECONNECTING TO SERVER';
     socketStatus.className = 'socket-status is-connecting';
     authenticated = false;
+    stopEverythingPending = false;
     newGameButton.disabled = true;
     feedingTimeButton.disabled = true;
+    stopEverythingButton.disabled = true;
+    stopEverythingButton.hidden = true;
     feedingTimeButton.hidden = true;
     gameModeControl.hidden = true;
     gameModeSelect.disabled = true;

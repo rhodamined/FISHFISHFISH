@@ -590,6 +590,14 @@ The dashboard subscribes with `dashboard:subscribe` and receives the Game ID
 and Player ID state through `dashboard:state`. The server broadcasts changes
 to connected dashboard clients.
 
+The authenticated dashboard's **Stop everything** toggle routes joined
+players to `00-Holding` and restores each player's saved server-routed passage
+when resumed. Players who join or reconnect during the hold also enter
+`00-Holding`. This is a presentation redirect, not a game pause: gameplay and
+dashboard controls remain active, and clients defer passage navigation while
+continuing to receive server updates. The hold and return passages are kept in
+memory only, so they clear on server restart or when a new game starts.
+
 The dashboard requires the password `jasper` to subscribe to game state and
 start a new game. Set `DASHBOARD_PASSWORD` in the server environment to
 override it. A new game is started from the dashboard's **New game** button

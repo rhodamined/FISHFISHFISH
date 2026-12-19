@@ -24,6 +24,7 @@
   const playerIdInput = () => document.querySelector('#game-join-form [name="playerId"]');
   const gameIdStorageKey = 'fishfishfish.gameID';
   let connectionCount = 0;
+  let isHolding = false;
   let activeModeId = 'character-selection';
   let joinedPlayerId = sessionStorage.getItem('fishfishfish.playerId')
     || sessionStorage.getItem('fishfishfish.gameCode');
@@ -45,6 +46,11 @@
       if (status) status.textContent = '';
     },
   });
+
+  const playPassage = (passage) => {
+    if (typeof passage !== 'string' || (isHolding && passage !== '00-Holding')) return;
+    window.SugarCube.Engine.play(passage);
+  };
 
   const logGameIdEvaluation = (reason, details) => {
     console.info('[FISHFISHFISH] Game ID evaluation:', { reason, ...details });
@@ -164,7 +170,7 @@
       restoreCombatState(response.combat);
       window.SugarCube.State.variables.currentFood = response.currentFood ?? null;
       activeModeId = response.mode?.id || 'character-selection';
-      window.SugarCube.Engine.play(response.passage);
+      playPassage(response.passage);
     });
   };
 
@@ -187,7 +193,7 @@
       window.SugarCube.State.variables.currentFood = response.currentFood ?? null;
       activeModeId = response.mode?.id || 'character-selection';
       window.SugarCube.State.variables.newLifeNextPassage = response.passage;
-      window.SugarCube.Engine.play('01-Fish-New-Life');
+      playPassage('01-Fish-New-Life');
     });
   };
 
@@ -200,7 +206,7 @@
       return;
     }
     variables.newLifeNextPassage = null;
-    window.SugarCube.Engine.play(passage);
+    playPassage(passage);
   };
 
   const resolveFood = (action) => {
@@ -224,7 +230,7 @@
       restorePlayerVariables(response.variables);
       restorePlayerLifecycle(response.lifecycle);
       window.SugarCube.State.variables.currentFood = response.food;
-      window.SugarCube.Engine.play(response.passage);
+      playPassage(response.passage);
     });
   };
 
@@ -248,7 +254,7 @@
       restorePlayerVariables(response.variables);
       restorePlayerLifecycle(response.lifecycle);
       restoreCombatState(response.combat);
-      window.SugarCube.Engine.play(response.passage);
+      playPassage(response.passage);
     });
   };
 
@@ -269,7 +275,7 @@
         return;
       }
       restoreCombatState(response.combat);
-      window.SugarCube.Engine.play(response.passage);
+      playPassage(response.passage);
     });
   };
 
@@ -314,6 +320,7 @@
 
       joinedPlayerId = response.playerId;
       playerToken = response.playerToken;
+      isHolding = response.holding === true;
       if (typeof response.gameID === 'string') {
         const previousGameID = localStorage.getItem(gameIdStorageKey);
         logGameIdEvaluation('updating stored ID after successful player join', {
@@ -333,7 +340,7 @@
       setJoinStatus(`Joined as player ${response.playerId}.`);
       const playerPassage = response.playerPassage || response.mode?.passage;
       if (playerPassage) {
-        window.SugarCube.Engine.play(playerPassage);
+        playPassage(playerPassage);
         return;
       }
 
@@ -341,7 +348,7 @@
       const hasSavedName = typeof savedName === 'string'
         && savedName.trim() !== ''
         && savedName !== 'nobody';
-      window.SugarCube.Engine.play(hasSavedName ? '01-Fish-001' : '00-Enter-Name');
+      playPassage(hasSavedName ? '01-Fish-001' : '00-Enter-Name');
       const nameInput = document.querySelector('#player-name');
       if (nameInput) nameInput.value = savedName || '';
     });
@@ -380,9 +387,9 @@
     restorePlayerLifecycle(payload.lifecycle);
     restoreCombatState(payload.combat);
     if (typeof payload.playerPassage === 'string') {
-      window.SugarCube.Engine.play(payload.playerPassage);
+      playPassage(payload.playerPassage);
     } else if (typeof payload.mode.passage === 'string') {
-      window.SugarCube.Engine.play(payload.mode.passage);
+      playPassage(payload.mode.passage);
     }
   });
 
@@ -395,7 +402,7 @@
     window.SugarCube.State.variables.currentFood = payload.food;
     const passage = payload.passage
       || (activeModeId === 'feeding-1' ? '02-Food-001' : '03-Food-001');
-    window.SugarCube.Engine.play(passage);
+    playPassage(passage);
   });
 
   socket.on('game:combat:round', (payload) => {
@@ -404,7 +411,7 @@
     restorePlayerLifecycle(payload.lifecycle);
     restoreCombatState(payload.combat);
     if (typeof payload.playerPassage === 'string') {
-      window.SugarCube.Engine.play(payload.playerPassage);
+      playPassage(payload.playerPassage);
     }
   });
 
@@ -414,7 +421,17 @@
     restorePlayerLifecycle(payload.lifecycle);
     restoreCombatState(payload.combat);
     if (typeof payload.passage === 'string') {
-      window.SugarCube.Engine.play(payload.passage);
+      playPassage(payload.passage);
+    }
+  });
+
+  socket.on('game:stop-everything', (payload) => {
+    if (payload?.held === true) {
+      isHolding = true;
+      playPassage('00-Holding');
+    } else if (payload?.held === false && typeof payload.passage === 'string') {
+      isHolding = false;
+      playPassage(payload.passage);
     }
   });
 
